@@ -1,0 +1,55 @@
+package config
+
+import (
+	"os"
+
+	"github.com/joho/godotenv"
+)
+
+type Config struct {
+	Port                  string
+	AppEnv                string
+	FrontendURL           string
+	JWTSecret             string
+	OpenAIAPIKey          string
+	OpenAIModel           string
+	DatabaseURL           string
+	SupabaseURL           string
+	SupabaseServiceKey    string
+	SupabaseStorageBucket string
+	MidtransServerKey     string
+	MidtransClientKey     string
+	MidtransIsProduction  bool
+	ResendAPIKey          string
+	ResendFromEmail       string
+}
+
+func Load() *Config {
+	// Load .env if present (ignored in production where env vars are injected)
+	_ = godotenv.Load()
+
+	return &Config{
+		Port:                  getEnv("PORT", "8080"),
+		AppEnv:                getEnv("APP_ENV", "development"),
+		FrontendURL:           getEnv("FRONTEND_URL", "http://localhost:5173"),
+		JWTSecret:             getEnv("JWT_SECRET", "kawaldeal-dev-secret"),
+		OpenAIAPIKey:          os.Getenv("OPENAI_API_KEY"),
+		OpenAIModel:           getEnv("OPENAI_MODEL", "gpt-4o-mini"),
+		DatabaseURL:           os.Getenv("DATABASE_URL"),
+		SupabaseURL:           os.Getenv("SUPABASE_URL"),
+		SupabaseServiceKey:    os.Getenv("SUPABASE_SERVICE_ROLE_KEY"),
+		SupabaseStorageBucket: getEnv("SUPABASE_STORAGE_BUCKET", "documents"),
+		MidtransServerKey:     os.Getenv("MIDTRANS_SERVER_KEY"),
+		MidtransClientKey:     os.Getenv("MIDTRANS_CLIENT_KEY"),
+		MidtransIsProduction:  os.Getenv("MIDTRANS_IS_PRODUCTION") == "true",
+		ResendAPIKey:          os.Getenv("RESEND_API_KEY"),
+		ResendFromEmail:       getEnv("RESEND_FROM_EMAIL", "KawalDeal <onboarding@resend.dev>"),
+	}
+}
+
+func getEnv(key, fallback string) string {
+	if v := os.Getenv(key); v != "" {
+		return v
+	}
+	return fallback
+}

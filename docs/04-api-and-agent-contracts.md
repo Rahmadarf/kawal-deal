@@ -1,0 +1,115 @@
+# 04 — Kontrak API & AI Agent Tools
+
+Base URL lokal: `http://localhost:8080/api`  
+Format request & response: `application/json` (kecuali SSE `text/event-stream`).
+
+---
+
+## 1. Kontrak REST API (Go + Echo)
+
+### 1.1 Health & Demo Auth
+
+| Method | Path | Fungsi | Status Sukses |
+|--------|------|--------|---------------|
+| `GET` | `/api/health` | Mengecek kesiapan server, koneksi PostgreSQL, dan status konfigurasi key OpenAI/Midtrans/Resend | `200 OK` |
+| `POST` | `/api/auth/demo-login` | Mengembalikan sesi pengguna Demo (`KawalDeal Studio`) tanpa registrasi | `200 OK` |
+| `GET` | `/api/dashboard/summary` | Mengembalikan ringkasan *cashflow* (`total_paid_idr`, `total_pending_idr`, `total_overdue_idr`, `pending_approvals`, `active_projects`) | `200 OK` |
+
+### 1.2 AI Agent Runs & Live Trace (SSE)
+
+#### `POST /api/agent/runs`
+Memulai sesi eksekusi AI Agent secara asinkron.
+
+**Request:**
+```json
+{
+  "trigger_type": "brief_intake",
+  "prompt": "Klien baru Andi Wijaya (andi@kopisenja.demo) butuh landing page + Midtrans..."
+}
+```
+Nilai `trigger_type`: `brief_intake` | `issue_invoice` | `check_overdue`.
+
+**Response (`202 Accepted`):**
+```json
+{
+  "id": "b7f2c9a1-...",
+  "trigger_type": "brief_intake",
+  "status": "running",
+  "created_at": "2026-12-10T03:20:00Z"
+}
+```
+
+#### `GET /api/agent/runs/:id/stream` (Server-Sent Events)
+Menyediakan *streaming* langkah agen secara *real-time*.
+
+- Event `step`: data JSON berupa objek `AgentStep` (`step_number`, `step_type`, `tool_name`, `content`, `payload`).
+- Event `done`: dikirim saat `step_type` mencapai `final` atau `approval_gate`, lalu koneksi ditutup rapi.
+
+#### `GET /api/agent/runs/:id`
+Mengembalikan detail `AgentRun` beserta seluruh array `steps` yang tersimpan di PostgreSQL (digunakan sebagai *fallback* bila koneksi SSE terputus atau halaman di-refresh).
+
+### 1.3 Human-in-the-Loop (Approval Gate)
+
+| Method | Path | Request Body | Fungsi |
+|--------|------|--------------|--------|
+| `GET` | `/api/approvals?status=pending` | — | Daftar permintaan persetujuan berdasarkan status (`pending`, `executed`, `rejected`) |
+| `POST` | `/api/approvals/:id/approve` | `{ "edited_payload": { ... }, "decision_note": "..." }` | Menyetujui & mengeksekusi *Critical Tool* terkait (bila `edited_payload` diisi, nilai manusia menimpa argumen awal AI) |
+| `POST` | `/api/approvals/:id/reject` | `{ "decision_note": "Harga terlalu rendah" }` | Menolak aksi agen; tidak ada aksi eksternal yang dijalankan |
+
+**Response `POST /api/approvals/:id/approve` (`200 OK`):**
+```json
+{
+  "status": "executed",
+  "result": {
+    "invoice_number": "INV-20261210-103000",
+    "payment_url": "https://app.sandbox.midtrans.com/snap/v4/redirection/...",
+    "pdf_url": "https://[project].supabase.co/storage/v1/object/public/documents/invoices/INV-20261210-103000.pdf",
+    "email_id": "re_abc123..."
+  }
+}
+```
+
+### 1.4 Webhook Midtrans
+
+#### `POST /api/webhooks/midtrans`
+Menerima notifikasi pembayaran dari Midtrans Sandbox (`order_id`, `status_code`, `gross_amount`, `signature_key`, `transaction_status`). Bila tanda tangan valid dan status `settlement` atau `capture`, sistem memperbarui `invoices.status = 'paid'` dan `paid_at = NOW()`.
+
+---
+
+## 2. Kontrak *Tool Calling* AI Agent
+
+Seluruh *tool* didaftarkan di [`backend/internal/agent/tools.go`](../backend/internal/agent/tools.go).
+
+### 2.1 Safe Tools (Dieksekusi Langsung)
+
+| Tool | Input | Output |
+|------|-------|--------|
+| `get_rate_cards` | `{}` | Array layanan, unit, `rate_idr`, dan deskripsi dari PostgreSQL |
+| `list_overdue_invoices` | `{}` | Array invoice `unpaid`/`overdue` dengan `due_date <= CURRENT_DATE + 2 days` beserta `days_overdue` dan `payment_url` |
+| `draft_project_plan` | `client_name`, `client_email`, `project_title`, `brief_summary`, `total_idr`, `milestones[]` | Konfirmasi draft tersimpan |
+
+### 2.2 Critical Tools (Wajib Berhenti di Approval Gate)
+
+#### 1. `send_quotation_to_client`
+- **Aksi saat Approved:** Generate PDF Quotation (`maroto/v2`) → Upload Supabase Storage → Kirim Email + lampiran PDF via Resend.
+- **Required fields:** `project_title`, `client_name`, `client_email`, `total_idr`, `email_subject`, `email_body`, `items[]` (`name`, `percentage`, `amount_idr`).
+
+#### 2. `issue_invoice_and_payment_link`
+- **Aksi saat Approved:** Panggil Midtrans Snap Sandbox API (`redirect_url`) → Generate PDF Invoice (`maroto/v2`) → Upload Supabase Storage → Kirim Email tagihan + PDF + tombol bayar via Resend.
+- **Required fields:** `client_name`, `client_email`, `project_title`, `milestone_name`, `amount_idr`, `due_date` (`YYYY-MM-DD`), `email_subject`, `email_body`.
+
+#### 3. `send_overdue_followup`
+- **Aksi saat Approved:** Kirim email pengingat penagihan via Resend dengan nada yang telah disetujui freelancer.
+- **Required fields:** `invoice_number`, `client_name`, `client_email`, `tone` (`friendly` | `professional` | `firm`), `email_subject`, `email_body`, `payment_url` (opsional).
+
+---
+
+## 3. Kode Error Standar
+
+| HTTP Status | Kondisi |
+|-------------|---------|
+| `400 Bad Request` | Payload JSON tidak valid atau field wajib (`prompt`) kosong |
+| `401 Unauthorized` | Tanda tangan SHA-512 webhook Midtrans tidak cocok |
+| `404 Not Found` | `run_id` atau `approval_id` tidak ditemukan |
+| `409 Conflict` | Permintaan *approval* sudah pernah diproses (`executed` atau `rejected`) — mencegah eksekusi ganda |
+| `500 Internal Server Error` | Kegagalan integrasi eksternal (OpenAI/Midtrans/Resend) atau database; pesan error tetap dikembalikan terstruktur agar mudah ditangani UI |

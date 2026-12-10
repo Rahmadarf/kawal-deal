@@ -1,0 +1,467 @@
+package agent
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"sync"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/openai/openai-go"
+	"github.com/openai/openai-go/option"
+
+	"kawaldeal-backend/internal/config"
+	"kawaldeal-backend/internal/models"
+	"kawaldeal-backend/internal/services"
+)
+
+const systemPrompt = `Anda adalah KawalDeal AI Agent — asisten otonom untuk freelancer dan micro-agency di ekonomi digital Indonesia.
+Tugas Anda:
+1. Memecah instruksi tingkat tinggi (brief klien, permintaan tagihan, atau audit invoice jatuh tempo) menjadi langkah-langkah kerja (sub-tasks).
+2. Selalu periksa data yang relevan terlebih dahulu menggunakan safe tools (seperti get_rate_cards atau list_overdue_invoices).
+3. Untuk aksi eksternal atau finansial (kirim quotation, terbitkan invoice + payment link, atau kirim email follow-up), panggil critical tool yang sesuai. Sistem akan otomatis menahan aksi tersebut di Approval Gate agar manusia (freelancer) meninjau dan menyetujuinya terlebih dahulu.
+4. Gunakan Bahasa Indonesia yang profesional dan ringkas.`
+
+type Orchestrator struct {
+	cfg      *config.Config
+	db       *pgxpool.Pool
+	aiClient openai.Client
+	pdf      *services.PDFService
+	midtrans *services.MidtransService
+	email    *services.EmailService
+	storage  *services.StorageService
+
+	// In-memory SSE subscribers keyed by runID for live trace streaming
+	mu          sync.RWMutex
+	subscribers map[string][]chan models.AgentStep
+}
+
+func NewOrchestrator(
+	cfg *config.Config,
+	db *pgxpool.Pool,
+	pdf *services.PDFService,
+	midtrans *services.MidtransService,
+	email *services.EmailService,
+	storage *services.StorageService,
+) *Orchestrator {
+	var client openai.Client
+	if cfg.OpenAIAPIKey != "" {
+		client = openai.NewClient(option.WithAPIKey(cfg.OpenAIAPIKey))
+	}
+	return &Orchestrator{
+		cfg:         cfg,
+		db:          db,
+		aiClient:    client,
+		pdf:         pdf,
+		midtrans:    midtrans,
+		email:       email,
+		storage:     storage,
+		subscribers: make(map[string][]chan models.AgentStep),
+	}
+}
+
+func (o *Orchestrator) Subscribe(runID string) (chan models.AgentStep, func()) {
+	ch := make(chan models.AgentStep, 32)
+	o.mu.Lock()
+	o.subscribers[runID] = append(o.subscribers[runID], ch)
+	o.mu.Unlock()
+
+	unsubscribe := func() {
+		o.mu.Lock()
+		defer o.mu.Unlock()
+		subs := o.subscribers[runID]
+		for i, sub := range subs {
+			if sub == ch {
+				o.subscribers[runID] = append(subs[:i], subs[i+1:]...)
+				close(ch)
+				break
+			}
+		}
+	}
+	return ch, unsubscribe
+}
+
+func (o *Orchestrator) emitStep(ctx context.Context, runID string, stepNum int, stepType, toolName, content string, payload any) {
+	var raw json.RawMessage
+	if payload != nil {
+		b, _ := json.Marshal(payload)
+		raw = b
+	}
+
+	step := models.AgentStep{
+		ID:         uuid.NewString(),
+		RunID:      runID,
+		StepNumber: stepNum,
+		StepType:   stepType,
+		ToolName:   toolName,
+		Content:    content,
+		Payload:    raw,
+		CreatedAt:  time.Now(),
+	}
+
+	if o.db != nil {
+		_, _ = o.db.Exec(ctx,
+			`INSERT INTO agent_steps (id, run_id, step_number, step_type, tool_name, content, payload)
+			 VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+			step.ID, step.RunID, step.StepNumber, step.StepType, step.ToolName, step.Content, step.Payload,
+		)
+	}
+
+	o.mu.RLock()
+	for _, ch := range o.subscribers[runID] {
+		select {
+		case ch <- step:
+		default:
+		}
+	}
+	o.mu.RUnlock()
+}
+
+// StartRun creates an agent run and executes the multi-step tool-calling loop asynchronously.
+func (o *Orchestrator) StartRun(ctx context.Context, userID, triggerType, prompt string) (*models.AgentRun, error) {
+	run := &models.AgentRun{
+		ID:          uuid.NewString(),
+		UserID:      userID,
+		TriggerType: triggerType,
+		Prompt:      prompt,
+		Status:      "running",
+		CreatedAt:   time.Now(),
+	}
+
+	if o.db != nil {
+		_, err := o.db.Exec(ctx,
+			`INSERT INTO agent_runs (id, user_id, trigger_type, prompt, status)
+			 VALUES ($1, $2, $3, $4, $5)`,
+			run.ID, run.UserID, run.TriggerType, run.Prompt, run.Status,
+		)
+		if err != nil {
+			return nil, fmt.Errorf("insert agent_run: %w", err)
+		}
+	}
+
+	go o.executeLoop(context.Background(), run)
+	return run, nil
+}
+
+func (o *Orchestrator) executeLoop(ctx context.Context, run *models.AgentRun) {
+	stepNum := 1
+	o.emitStep(ctx, run.ID, stepNum, "thought", "", "Menganalisis instruksi dan menyusun rencana eksekusi (task decomposition)...", nil)
+	stepNum++
+
+	if o.cfg.OpenAIAPIKey == "" {
+		o.emitStep(ctx, run.ID, stepNum, "final", "", "OPENAI_API_KEY belum diisi di backend/.env. Silakan isi API key lalu coba lagi.", nil)
+		o.updateRunStatus(ctx, run.ID, "failed", "OPENAI_API_KEY belum dikonfigurasi")
+		return
+	}
+
+	messages := []openai.ChatCompletionMessageParamUnion{
+		openai.SystemMessage(systemPrompt),
+		openai.UserMessage(run.Prompt),
+	}
+
+	const maxIterations = 6
+	for iter := 0; iter < maxIterations; iter++ {
+		resp, err := o.aiClient.Chat.Completions.New(ctx, openai.ChatCompletionNewParams{
+			Model:    openai.ChatModel(o.cfg.OpenAIModel),
+			Messages: messages,
+			Tools:    ToolDefinitions(),
+		})
+		if err != nil {
+			o.emitStep(ctx, run.ID, stepNum, "final", "", fmt.Sprintf("Gagal memanggil OpenAI API: %v", err), nil)
+			o.updateRunStatus(ctx, run.ID, "failed", err.Error())
+			return
+		}
+
+		if len(resp.Choices) == 0 {
+			o.updateRunStatus(ctx, run.ID, "failed", "empty response from OpenAI")
+			return
+		}
+
+		msg := resp.Choices[0].Message
+		messages = append(messages, msg.ToParam())
+
+		if len(msg.ToolCalls) == 0 {
+			o.emitStep(ctx, run.ID, stepNum, "final", "", msg.Content, nil)
+			o.updateRunStatus(ctx, run.ID, "completed", msg.Content)
+			return
+		}
+
+		for _, tc := range msg.ToolCalls {
+			toolName := tc.Function.Name
+			argsRaw := tc.Function.Arguments
+
+			o.emitStep(ctx, run.ID, stepNum, "tool_call", toolName, fmt.Sprintf("Memanggil tool: %s", toolName), json.RawMessage(argsRaw))
+			stepNum++
+
+			// Human-in-the-Loop Gate: Pause execution on critical tools!
+			if IsCriticalTool(toolName) {
+				approvalID := uuid.NewString()
+				title := fmt.Sprintf("Persetujuan Aksi: %s", toolName)
+				desc := "Agen AI meminta izin Anda sebelum mengeksekusi aksi eksternal/finansial ini secara permanen."
+
+				if o.db != nil {
+					_, _ = o.db.Exec(ctx,
+						`INSERT INTO approval_requests (id, run_id, user_id, tool_name, title, description, payload, status)
+						 VALUES ($1, $2, $3, $4, $5, $6, $7, 'pending')`,
+						approvalID, run.ID, run.UserID, toolName, title, desc, json.RawMessage(argsRaw),
+					)
+				}
+
+				o.emitStep(ctx, run.ID, stepNum, "approval_gate", toolName,
+					"Berhenti di Approval Gate — menunggu persetujuan manusia sebelum eksekusi.",
+					map[string]any{"approval_id": approvalID, "tool_name": toolName, "args": json.RawMessage(argsRaw)},
+				)
+				o.updateRunStatus(ctx, run.ID, "waiting_approval", "Menunggu persetujuan user di Approval Inbox.")
+				return
+			}
+
+			// Safe tool: execute immediately
+			resultJSON := o.executeSafeTool(ctx, run.UserID, toolName, argsRaw)
+			o.emitStep(ctx, run.ID, stepNum, "tool_result", toolName, fmt.Sprintf("Hasil %s diterima", toolName), json.RawMessage(resultJSON))
+			stepNum++
+
+			messages = append(messages, openai.ToolMessage(resultJSON, tc.ID))
+		}
+	}
+
+	o.updateRunStatus(ctx, run.ID, "completed", "Batas iterasi agen tercapai.")
+}
+
+func (o *Orchestrator) executeSafeTool(ctx context.Context, userID, toolName, argsRaw string) string {
+	switch toolName {
+	case "get_rate_cards":
+		if o.db == nil {
+			return `[{"service_name":"Landing Page Next.js/React","unit":"project","rate_idr":3500000},{"service_name":"Backend API Go/Echo","unit":"project","rate_idr":5000000},{"service_name":"Integrasi Payment Gateway","unit":"module","rate_idr":1500000}]`
+		}
+		rows, err := o.db.Query(ctx, `SELECT service_name, unit, rate_idr, description FROM rate_cards WHERE user_id = $1`, userID)
+		if err != nil {
+			return fmt.Sprintf(`{"error": %q}`, err.Error())
+		}
+		defer rows.Close()
+		var list []map[string]any
+		for rows.Next() {
+			var name, unit, desc string
+			var rate int64
+			if err := rows.Scan(&name, &unit, &rate, &desc); err == nil {
+				list = append(list, map[string]any{"service_name": name, "unit": unit, "rate_idr": rate, "description": desc})
+			}
+		}
+		b, _ := json.Marshal(list)
+		return string(b)
+
+	case "list_overdue_invoices":
+		if o.db == nil {
+			return `[{"invoice_number":"INV-2026-004","client_name":"Budi Santoso","client_email":"budi@kopinusantara.demo","amount_idr":4500000,"days_overdue":5,"payment_url":"https://app.sandbox.midtrans.com/snap/v2/vtweb/demo"}]`
+		}
+		rows, err := o.db.Query(ctx,
+			`SELECT i.invoice_number, c.name, c.email, i.amount_idr, i.due_date, COALESCE(i.payment_url, '')
+			 FROM invoices i JOIN clients c ON c.id = i.client_id
+			 WHERE i.user_id = $1 AND i.status IN ('unpaid', 'overdue') AND i.due_date <= CURRENT_DATE + INTERVAL '2 days'`,
+			userID,
+		)
+		if err != nil {
+			return fmt.Sprintf(`{"error": %q}`, err.Error())
+		}
+		defer rows.Close()
+		var list []map[string]any
+		for rows.Next() {
+			var invNum, cName, cEmail, payURL string
+			var amount int64
+			var due time.Time
+			if err := rows.Scan(&invNum, &cName, &cEmail, &amount, &due, &payURL); err == nil {
+				days := int(time.Since(due).Hours() / 24)
+				list = append(list, map[string]any{
+					"invoice_number": invNum,
+					"client_name":    cName,
+					"client_email":   cEmail,
+					"amount_idr":     amount,
+					"days_overdue":   days,
+					"payment_url":    payURL,
+				})
+			}
+		}
+		b, _ := json.Marshal(list)
+		return string(b)
+
+	case "draft_project_plan":
+		return fmt.Sprintf(`{"status":"draft_saved","input":%s}`, argsRaw)
+
+	default:
+		return `{"error":"unknown tool"}`
+	}
+}
+
+// ExecuteApprovedTool runs the gated critical tool after human approval.
+func (o *Orchestrator) ExecuteApprovedTool(ctx context.Context, req *models.ApprovalRequest, editedPayload json.RawMessage) (map[string]any, error) {
+	payloadBytes := req.Payload
+	if len(editedPayload) > 0 && string(editedPayload) != "null" {
+		payloadBytes = editedPayload
+	}
+
+	switch req.ToolName {
+	case "send_quotation_to_client":
+		var in struct {
+			ProjectTitle string                  `json:"project_title"`
+			ClientName   string                  `json:"client_name"`
+			ClientEmail  string                  `json:"client_email"`
+			TotalIDR     int64                   `json:"total_idr"`
+			EmailSubject string                  `json:"email_subject"`
+			EmailBody    string                  `json:"email_body"`
+			Items        []services.DocumentItem `json:"items"`
+		}
+		if err := json.Unmarshal(payloadBytes, &in); err != nil {
+			return nil, fmt.Errorf("invalid payload: %w", err)
+		}
+
+		quoNum := fmt.Sprintf("QUO-%s", time.Now().Format("20060102-1504"))
+		pdfBytes, err := o.pdf.GenerateDocumentPDF(services.DocumentPDFInput{
+			DocumentType: "QUOTATION",
+			Number:       quoNum,
+			BusinessName: "KawalDeal Studio (Demo)",
+			ClientName:   in.ClientName,
+			ClientEmail:  in.ClientEmail,
+			ProjectTitle: in.ProjectTitle,
+			Items:        in.Items,
+			TotalIDR:     in.TotalIDR,
+		})
+		if err != nil {
+			return nil, err
+		}
+
+		pdfURL, storageErr := o.storage.UploadPDF(ctx, fmt.Sprintf("quotations/%s.pdf", quoNum), pdfBytes)
+		emailID, emailErr := o.email.Send(services.SendEmailInput{
+			To:             in.ClientEmail,
+			Subject:        in.EmailSubject,
+			HTMLBody:       in.EmailBody,
+			AttachmentName: quoNum + ".pdf",
+			AttachmentData: pdfBytes,
+		})
+
+		result := map[string]any{
+			"quotation_number": quoNum,
+			"pdf_url":          pdfURL,
+			"storage_warning":  errString(storageErr),
+			"email_id":         emailID,
+			"email_warning":    errString(emailErr),
+		}
+		o.updateRunStatus(ctx, req.RunID, "completed", "Quotation disetujui dan telah dieksekusi.")
+		return result, nil
+
+	case "issue_invoice_and_payment_link":
+		var in struct {
+			ClientName    string `json:"client_name"`
+			ClientEmail   string `json:"client_email"`
+			ProjectTitle  string `json:"project_title"`
+			MilestoneName string `json:"milestone_name"`
+			AmountIDR     int64  `json:"amount_idr"`
+			DueDate       string `json:"due_date"`
+			EmailSubject  string `json:"email_subject"`
+			EmailBody     string `json:"email_body"`
+		}
+		if err := json.Unmarshal(payloadBytes, &in); err != nil {
+			return nil, fmt.Errorf("invalid payload: %w", err)
+		}
+
+		invNum := fmt.Sprintf("INV-%s", time.Now().Format("20060102-150405"))
+		payResp, payErr := o.midtrans.CreateSnapPaymentLink(ctx, services.PaymentLinkRequest{
+			OrderID:       invNum,
+			GrossAmount:   in.AmountIDR,
+			CustomerName:  in.ClientName,
+			CustomerEmail: in.ClientEmail,
+			ItemName:      fmt.Sprintf("%s - %s", in.ProjectTitle, in.MilestoneName),
+		})
+
+		paymentURL := ""
+		if payResp != nil {
+			paymentURL = payResp.RedirectURL
+		}
+
+		pdfBytes, err := o.pdf.GenerateDocumentPDF(services.DocumentPDFInput{
+			DocumentType: "INVOICE",
+			Number:       invNum,
+			BusinessName: "KawalDeal Studio (Demo)",
+			ClientName:   in.ClientName,
+			ClientEmail:  in.ClientEmail,
+			ProjectTitle: in.ProjectTitle,
+			Items:        []services.DocumentItem{{Name: in.MilestoneName, AmountIDR: in.AmountIDR}},
+			TotalIDR:     in.AmountIDR,
+			DueDate:      in.DueDate,
+			PaymentURL:   paymentURL,
+		})
+		if err != nil {
+			return nil, err
+		}
+
+		pdfURL, storageErr := o.storage.UploadPDF(ctx, fmt.Sprintf("invoices/%s.pdf", invNum), pdfBytes)
+		htmlBody := in.EmailBody
+		if paymentURL != "" {
+			htmlBody += fmt.Sprintf(`<p><a href="%s">Bayar Sekarang via Midtrans</a></p>`, paymentURL)
+		}
+
+		emailID, emailErr := o.email.Send(services.SendEmailInput{
+			To:             in.ClientEmail,
+			Subject:        in.EmailSubject,
+			HTMLBody:       htmlBody,
+			AttachmentName: invNum + ".pdf",
+			AttachmentData: pdfBytes,
+		})
+
+		result := map[string]any{
+			"invoice_number":   invNum,
+			"payment_url":      paymentURL,
+			"midtrans_warning": errString(payErr),
+			"pdf_url":          pdfURL,
+			"storage_warning":  errString(storageErr),
+			"email_id":         emailID,
+			"email_warning":    errString(emailErr),
+		}
+		o.updateRunStatus(ctx, req.RunID, "completed", "Invoice dan Payment Link berhasil diterbitkan.")
+		return result, nil
+
+	case "send_overdue_followup":
+		var in struct {
+			InvoiceNumber string `json:"invoice_number"`
+			ClientEmail   string `json:"client_email"`
+			Tone          string `json:"tone"`
+			EmailSubject  string `json:"email_subject"`
+			EmailBody     string `json:"email_body"`
+		}
+		if err := json.Unmarshal(payloadBytes, &in); err != nil {
+			return nil, fmt.Errorf("invalid payload: %w", err)
+		}
+
+		emailID, emailErr := o.email.Send(services.SendEmailInput{
+			To:       in.ClientEmail,
+			Subject:  in.EmailSubject,
+			HTMLBody: in.EmailBody,
+		})
+
+		result := map[string]any{
+			"invoice_number": in.InvoiceNumber,
+			"tone":           in.Tone,
+			"email_id":       emailID,
+			"email_warning":  errString(emailErr),
+		}
+		o.updateRunStatus(ctx, req.RunID, "completed", "Email pengingat penagihan berhasil dikirim.")
+		return result, nil
+
+	default:
+		return nil, fmt.Errorf("unsupported critical tool: %s", req.ToolName)
+	}
+}
+
+func (o *Orchestrator) updateRunStatus(ctx context.Context, runID, status, finalAnswer string) {
+	if o.db == nil {
+		return
+	}
+	_, _ = o.db.Exec(ctx, `UPDATE agent_runs SET status = $1, final_answer = $2 WHERE id = $3`, status, finalAnswer, runID)
+}
+
+func errString(err error) string {
+	if err == nil {
+		return ""
+	}
+	return err.Error()
+}

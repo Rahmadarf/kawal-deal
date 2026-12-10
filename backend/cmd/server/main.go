@@ -1,0 +1,76 @@
+package main
+
+import (
+	"context"
+	"log"
+	"net/http"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v4/middleware"
+
+	"kawaldeal-backend/internal/agent"
+	"kawaldeal-backend/internal/config"
+	"kawaldeal-backend/internal/database"
+	"kawaldeal-backend/internal/handlers"
+	"kawaldeal-backend/internal/services"
+)
+
+func main() {
+	cfg := config.Load()
+
+	var db *pgxpool.Pool
+	if cfg.DatabaseURL != "" {
+		pool, err := database.Connect(context.Background(), cfg.DatabaseURL)
+		if err != nil {
+			log.Printf("[WARN] Database not connected yet (%v). Running in fallback mode until DATABASE_URL is configured.", err)
+		} else {
+			db = pool
+			defer db.Close()
+			log.Println("[OK] Connected to PostgreSQL (Supabase)")
+		}
+	} else {
+		log.Println("[WARN] DATABASE_URL is empty. Fill backend/.env to enable PostgreSQL persistence.")
+	}
+
+	pdfSvc := services.NewPDFService()
+	midtransSvc := services.NewMidtransService(cfg.MidtransServerKey, cfg.MidtransIsProduction)
+	emailSvc := services.NewEmailService(cfg.ResendAPIKey, cfg.ResendFromEmail)
+	storageSvc := services.NewStorageService(cfg.SupabaseURL, cfg.SupabaseServiceKey, cfg.SupabaseStorageBucket)
+
+	orch := agent.NewOrchestrator(cfg, db, pdfSvc, midtransSvc, emailSvc, storageSvc)
+	h := handlers.New(cfg, db, orch, midtransSvc)
+
+	e := echo.New()
+	e.HideBanner = true
+	e.Use(middleware.Logger())
+	e.Use(middleware.Recover())
+	e.Use(middleware.CORSWithConfig(middleware.CORSConfig{
+		AllowOrigins: []string{cfg.FrontendURL, "http://localhost:5173"},
+		AllowMethods: []string{http.MethodGet, http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete, http.MethodOptions},
+		AllowHeaders: []string{echo.HeaderOrigin, echo.HeaderContentType, echo.HeaderAccept, echo.HeaderAuthorization},
+	}))
+
+	api := e.Group("/api")
+	api.GET("/health", h.Health)
+	api.POST("/auth/demo-login", h.DemoLogin)
+	api.GET("/dashboard/summary", h.GetDashboardSummary)
+
+	// AI Agent & Live Trace (SSE)
+	api.POST("/agent/runs", h.StartAgentRun)
+	api.GET("/agent/runs/:id", h.GetAgentRun)
+	api.GET("/agent/runs/:id/stream", h.StreamAgentRun)
+
+	// Human-in-the-Loop (Approval Gate)
+	api.GET("/approvals", h.ListApprovals)
+	api.POST("/approvals/:id/approve", h.ApproveRequest)
+	api.POST("/approvals/:id/reject", h.RejectRequest)
+
+	// Payment Webhook
+	api.POST("/webhooks/midtrans", h.MidtransWebhook)
+
+	log.Printf("KawalDeal Backend listening on :%s", cfg.Port)
+	if err := e.Start(":" + cfg.Port); err != nil && err != http.ErrServerClosed {
+		log.Fatalf("server failed: %v", err)
+	}
+}
