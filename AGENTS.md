@@ -46,7 +46,11 @@ Jika ada perubahan keputusan arsitektur, kontrak API, skema database, atau alur 
 ## Aturan Git, Branch & Commit
 
 1. **Satu Branch per Orang (Nama Pemilik):**
-   - Setiap anggota tim memiliki **1 branch pribadi** menggunakan nama masing-masing pemilik (contoh: `rahmad`, `Arla`, `Zaim`, `Deki`).
+   - Setiap anggota tim memiliki **1 branch pribadi** menggunakan nama masing-masing pemilik (huruf kecil):
+     - `rahmad` — Rahmad (Backend Lead, AI Agent & DevOps)
+     - `arla` — Arla (Frontend Engineer)
+     - `deki` — Deki (UI/UX Designer & Visual Deliverables)
+     - `zaim` — Zaim (Product, Technical Writer & QA Lead)
    - Dilarang melakukan *push* langsung ke branch `main`. Seluruh penggabungan ke `main` dilakukan lewat Pull Request (PR).
 2. **Commit per Fitur/Pekerjaan (Wajib Cek Bug Dulu!):**
    - Karena tim mengerjakan bersama AI Agent, setiap **1 fitur/pekerjaan yang selesai langsung di-commit** ke branch masing-masing — hindari menumpuk banyak fitur dalam satu commit besar.

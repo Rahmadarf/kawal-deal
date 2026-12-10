@@ -12,7 +12,11 @@
    - Kode di `main` wajib 100% stabil dan lolos `go build ./...` serta `npm run build`.
    - **Dilarang keras** melakukan *commit* atau *push* langsung ke `main`.
 2. **Satu Branch per Orang (Nama Pemilik):**
-   - Setiap anggota tim memiliki **1 branch pribadi** dengan nama masing-masing (huruf kecil, contoh: `rahmad`, `fe`, `uiux`, `qa` — ganti sesuai nama asli anggota tim).
+   - Setiap anggota tim memiliki **1 branch pribadi** dengan nama masing-masing (huruf kecil):
+     - `rahmad` — Rahmad (Backend Lead, AI Agent & DevOps)
+     - `arla` — Arla (Frontend Engineer)
+     - `deki` — Deki (UI/UX Designer & Visual Deliverables)
+     - `zaim` — Zaim (Product, Technical Writer & QA Lead)
 3. **Satu Commit per Pekerjaan (Atomik):**
    - Setiap 1 tugas/pekerjaan selesai = 1 *commit* dengan format *Conventional Commits*.
 4. **Hanya Backend Lead / Pemilik Repo (Rahmad) yang Boleh *Merge* ke `main` dengan `merge --no-ff`:**
