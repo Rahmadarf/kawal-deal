@@ -4,13 +4,14 @@ Target kunci: **Upload seluruh berkas Preliminary pada 5 Januari 2027 (H-1)** se
 
 ---
 
-## 1. Pembagian Peran Tim (2–4 Orang)
+## 1. Pembagian Peran Tim (4 Orang)
 
-| Peran | Tanggung Jawab Utama |
-|-------|----------------------|
-| **Backend & AI Engineer (Go)** | Orchestrator OpenAI, *Safe/Critical Tools*, `maroto/v2` PDF, Midtrans Sandbox + Webhook, Resend, Supabase SQL & Docker deploy |
-| **Frontend & UI/UX Engineer (React)** | Dashboard React + Vite + `shadcn/ui`, *Live Agent Trace* (SSE), *Approval Inbox* (termasuk edit payload sebelum approve), halaman *Invoices/Rate Cards*, deploy Vercel |
-| **Product, QA & Deliverables** *(bisa dirangkap)* | Proposal Teknis (maks 10 hal isi + lampiran), Poster 4:5 + QR Code, Video Demonstrasi (*one-take*), Surat Pernyataan Orisinalitas, *smoke test* harian |
+| Nama | Peran | Branch | Tanggung Jawab Utama |
+|------|-------|--------|----------------------|
+| **Rahmad** | **Backend Lead, AI Agent & DevOps (Go)** | `rahmad` | Orchestrator OpenAI, *Safe/Critical Tools*, `maroto/v2` PDF, Midtrans Sandbox + Webhook, Resend, Supabase SQL, Docker deploy, & satu-satunya yang *merge* ke `main` |
+| **Arla** | **Frontend Engineer (React)** | `arla` | Dashboard React + Vite + `shadcn/ui`, *Live Agent Trace* (SSE), *Approval Inbox* (termasuk edit payload sebelum approve), tab *Invoices/Rate Cards*, deploy Vercel |
+| **Deki** | **UI/UX Designer & Visual Deliverables** | `deki` | Desain UI/UX di Figma (sinkron dengan Arla), diagram arsitektur & ERD, **Poster Karya** (`1080×1350 px` 4:5 + QR Code), produksi **Video Demonstrasi** & **Pitch Deck Final** |
+| **Zaim** | **Product, Technical Writer & QA Lead** | `zaim` | **Proposal Teknis** (10 hal isi + daftar pustaka IEEE + lampiran), **Surat Pernyataan Orisinalitas** (deklarasi AI), **`README.md`** (9 poin wajib), **QA & Smoke Test (T1–T6)**, naskah video demo, & upload berkas H-1 |
 
 ---
 
