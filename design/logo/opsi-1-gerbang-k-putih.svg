@@ -1,0 +1,1 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Gerbang K"><mask id="m2" maskUnits="userSpaceOnUse" x="0" y="0" width="64" height="64"><rect x="8" y="8" width="12" height="48" rx="2" fill="#fff"/><path d="M24 30.5 41 8h15L39 30.5zM24 33.5h15L56 56H41z" fill="#fff"/></mask><path d="M0 0h64v64H0z" fill="#FFFFFF" mask="url(#m2)"/></svg>

@@ -3,7 +3,6 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Activity,
   AlertTriangle,
-  Bot,
   CheckCircle2,
   Clock,
   FileText,
@@ -98,9 +97,7 @@ export function DashboardPage() {
       <header className="border-b border-slate-200 bg-white">
         <div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-4">
           <div className="flex items-center gap-3">
-            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-blue-600 text-white">
-              <Bot className="h-5 w-5" />
-            </div>
+            <img src="/logo.svg" alt="" className="h-10 w-10" />
             <div>
               <h1 className="text-lg font-bold leading-tight">KawalDeal</h1>
               <p className="text-xs text-slate-500">
