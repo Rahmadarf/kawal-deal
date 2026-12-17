@@ -13,6 +13,7 @@
 | **Payment Gateway** | Midtrans Sandbox (Snap API + Webhook) | Standar pembayaran di Indonesia; menyediakan *payment link* aktif dan simulator pembayaran untuk *smoke test* juri |
 | **Email Delivery** | Resend (`github.com/resend/resend-go/v2`) | Kanal resmi untuk mengirim dokumen PDF Quotation/Invoice langsung sebagai lampiran |
 | **WhatsApp Notification** | Fonnte REST API (`services/whatsapp.go`) | Jembatan notifikasi cepat `Freelancer → KawalDeal → WA Client` agar klien yang jarang membuka email langsung menerima info & tautan bayar |
+| **Telegram Bot (Freelancer)** | Telegram Bot API Long Polling (`services/telegram.go` + `bot/telegram_bot.go`) | Kanal kendali internal untuk freelancer: kirim brief/perintah `/summary` & `/overdue`, klik tombol *Inline Keyboard* (`Approve`/`Tolak`) untuk *Approval Gate*, dan terima notifikasi pembayaran Midtrans masuk |
 | **Hosting** | Vercel (Frontend) + Google Cloud Run / Railway (Backend Docker) | Tanpa *cold start* berkepanjangan dan aktif stabil hingga Awarding (30 Jan 2027) |
 
 ### Kenapa tanpa Python atau Redis terpisah
