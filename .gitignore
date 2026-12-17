@@ -24,3 +24,8 @@ frontend/.vite/
 # IDE
 .vscode/
 .idea/
+
+# Local AI Agent Skills
+.agents/
+skills-lock.json
+
