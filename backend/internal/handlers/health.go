@@ -45,6 +45,7 @@ func (h *Handler) Health(c echo.Context) error {
 		"openai_ready":   h.Cfg.OpenAIAPIKey != "",
 		"midtrans_ready": h.Cfg.MidtransServerKey != "",
 		"resend_ready":   h.Cfg.ResendAPIKey != "",
+		"whatsapp_ready": h.Cfg.WhatsAppAPIToken != "",
 	})
 }
 

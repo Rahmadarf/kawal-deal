@@ -11,7 +11,8 @@
 | **PDF Generator** | `github.com/johnfercher/maroto/v2` | Pure-Go tanpa *headless browser* (Chromium/Puppeteer), sehingga Docker image kecil (~20 MB) dan cepat |
 | **Database & Storage** | Supabase (PostgreSQL + Storage) via `pgx/v5` | Transaksi ACID, JSONB untuk *payload* agen/approval, serta object storage publik untuk menyimpan PDF |
 | **Payment Gateway** | Midtrans Sandbox (Snap API + Webhook) | Standar pembayaran di Indonesia; menyediakan *payment link* aktif dan simulator pembayaran untuk *smoke test* juri |
-| **Email Delivery** | Resend (`github.com/resend/resend-go/v2`) | API modern dengan dukungan lampiran PDF langsung dalam byte slice |
+| **Email Delivery** | Resend (`github.com/resend/resend-go/v2`) | Kanal resmi untuk mengirim dokumen PDF Quotation/Invoice langsung sebagai lampiran |
+| **WhatsApp Notification** | Fonnte REST API (`services/whatsapp.go`) | Jembatan notifikasi cepat `Freelancer → KawalDeal → WA Client` agar klien yang jarang membuka email langsung menerima info & tautan bayar |
 | **Hosting** | Vercel (Frontend) + Google Cloud Run / Railway (Backend Docker) | Tanpa *cold start* berkepanjangan dan aktif stabil hingga Awarding (30 Jan 2027) |
 
 ### Kenapa tanpa Python atau Redis terpisah

@@ -37,8 +37,9 @@ func main() {
 	midtransSvc := services.NewMidtransService(cfg.MidtransServerKey, cfg.MidtransIsProduction)
 	emailSvc := services.NewEmailService(cfg.ResendAPIKey, cfg.ResendFromEmail)
 	storageSvc := services.NewStorageService(cfg.SupabaseURL, cfg.SupabaseServiceKey, cfg.SupabaseStorageBucket)
+	whatsappSvc := services.NewWhatsAppService(cfg.WhatsAppAPIURL, cfg.WhatsAppAPIToken)
 
-	orch := agent.NewOrchestrator(cfg, db, pdfSvc, midtransSvc, emailSvc, storageSvc)
+	orch := agent.NewOrchestrator(cfg, db, pdfSvc, midtransSvc, emailSvc, storageSvc, whatsappSvc)
 	h := handlers.New(cfg, db, orch, midtransSvc)
 
 	e := echo.New()
@@ -55,6 +56,14 @@ func main() {
 	api.GET("/health", h.Health)
 	api.POST("/auth/demo-login", h.DemoLogin)
 	api.GET("/dashboard/summary", h.GetDashboardSummary)
+
+	// Master Data (Rate Cards, Projects, Invoices)
+	api.GET("/rate-cards", h.ListRateCards)
+	api.POST("/rate-cards", h.CreateRateCard)
+	api.DELETE("/rate-cards/:id", h.DeleteRateCard)
+	api.GET("/projects", h.ListProjects)
+	api.GET("/invoices", h.ListInvoices)
+	api.GET("/notifications", h.ListNotifications)
 
 	// AI Agent & Live Trace (SSE)
 	api.POST("/agent/runs", h.StartAgentRun)
