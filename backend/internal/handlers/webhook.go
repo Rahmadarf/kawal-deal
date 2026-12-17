@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"context"
 	"net/http"
 
 	"github.com/labstack/echo/v4"
@@ -29,6 +30,13 @@ func (h *Handler) MidtransWebhook(c echo.Context) error {
 			`UPDATE invoices SET status = 'paid', paid_at = NOW() WHERE midtrans_order_id = $1 OR invoice_number = $1`,
 			n.OrderID,
 		)
+		if h.Telegram != nil && h.Telegram.IsConfigured() {
+			go func(orderID, gross string) {
+				_ = h.Telegram.SendMessage(context.Background(), 0,
+					"💰 Pembayaran Masuk! Invoice "+orderID+" sebesar Rp"+gross+" telah LUNAS via Midtrans.",
+				)
+			}(n.OrderID, n.GrossAmount)
+		}
 	}
 
 	return c.JSON(http.StatusOK, map[string]string{"status": "received"})

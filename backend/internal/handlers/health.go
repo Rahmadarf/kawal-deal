@@ -18,14 +18,16 @@ type Handler struct {
 	DB           *pgxpool.Pool
 	Orchestrator *agent.Orchestrator
 	Midtrans     *services.MidtransService
+	Telegram     *services.TelegramService
 }
 
-func New(cfg *config.Config, db *pgxpool.Pool, orch *agent.Orchestrator, midtrans *services.MidtransService) *Handler {
+func New(cfg *config.Config, db *pgxpool.Pool, orch *agent.Orchestrator, midtrans *services.MidtransService, telegram *services.TelegramService) *Handler {
 	return &Handler{
 		Cfg:          cfg,
 		DB:           db,
 		Orchestrator: orch,
 		Midtrans:     midtrans,
+		Telegram:     telegram,
 	}
 }
 
@@ -46,6 +48,7 @@ func (h *Handler) Health(c echo.Context) error {
 		"midtrans_ready": h.Cfg.MidtransServerKey != "",
 		"resend_ready":   h.Cfg.ResendAPIKey != "",
 		"whatsapp_ready": h.Cfg.WhatsAppAPIToken != "",
+		"telegram_ready": h.Cfg.TelegramBotToken != "",
 	})
 }
 

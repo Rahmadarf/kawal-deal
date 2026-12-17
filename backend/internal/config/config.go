@@ -24,6 +24,8 @@ type Config struct {
 	ResendFromEmail       string
 	WhatsAppAPIURL        string
 	WhatsAppAPIToken      string
+	TelegramBotToken      string
+	TelegramAllowedChatID string
 }
 
 func Load() *Config {
@@ -48,6 +50,8 @@ func Load() *Config {
 		ResendFromEmail:       getEnv("RESEND_FROM_EMAIL", "KawalDeal <onboarding@resend.dev>"),
 		WhatsAppAPIURL:        getEnv("WHATSAPP_API_URL", "https://api.fonnte.com/send"),
 		WhatsAppAPIToken:      os.Getenv("WHATSAPP_API_TOKEN"),
+		TelegramBotToken:      os.Getenv("TELEGRAM_BOT_TOKEN"),
+		TelegramAllowedChatID: os.Getenv("TELEGRAM_ALLOWED_CHAT_ID"),
 	}
 }
 

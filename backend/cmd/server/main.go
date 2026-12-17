@@ -10,6 +10,7 @@ import (
 	"github.com/labstack/echo/v4/middleware"
 
 	"kawaldeal-backend/internal/agent"
+	"kawaldeal-backend/internal/bot"
 	"kawaldeal-backend/internal/config"
 	"kawaldeal-backend/internal/database"
 	"kawaldeal-backend/internal/handlers"
@@ -38,9 +39,13 @@ func main() {
 	emailSvc := services.NewEmailService(cfg.ResendAPIKey, cfg.ResendFromEmail)
 	storageSvc := services.NewStorageService(cfg.SupabaseURL, cfg.SupabaseServiceKey, cfg.SupabaseStorageBucket)
 	whatsappSvc := services.NewWhatsAppService(cfg.WhatsAppAPIURL, cfg.WhatsAppAPIToken)
+	telegramSvc := services.NewTelegramService(cfg.TelegramBotToken, cfg.TelegramAllowedChatID)
 
 	orch := agent.NewOrchestrator(cfg, db, pdfSvc, midtransSvc, emailSvc, storageSvc, whatsappSvc)
-	h := handlers.New(cfg, db, orch, midtransSvc)
+	tgRunner := bot.NewTelegramRunner(telegramSvc, db, orch)
+	tgRunner.Start(context.Background())
+
+	h := handlers.New(cfg, db, orch, midtransSvc, telegramSvc)
 
 	e := echo.New()
 	e.HideBanner = true

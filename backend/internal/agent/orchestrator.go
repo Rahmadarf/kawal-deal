@@ -35,6 +35,9 @@ type Orchestrator struct {
 	storage  *services.StorageService
 	whatsapp *services.WhatsAppService
 
+	// Optional hook invoked whenever an approval_request is created (e.g. Telegram push)
+	OnApprovalCreated func(req models.ApprovalRequest)
+
 	// In-memory SSE subscribers keyed by runID for live trace streaming
 	mu          sync.RWMutex
 	subscribers map[string][]chan models.AgentStep
@@ -211,6 +214,19 @@ func (o *Orchestrator) executeLoop(ctx context.Context, run *models.AgentRun) {
 						 VALUES ($1, $2, $3, $4, $5, $6, $7, 'pending')`,
 						approvalID, run.ID, run.UserID, toolName, title, desc, json.RawMessage(argsRaw),
 					)
+				}
+
+				if o.OnApprovalCreated != nil {
+					go o.OnApprovalCreated(models.ApprovalRequest{
+						ID:          approvalID,
+						RunID:       run.ID,
+						UserID:      run.UserID,
+						ToolName:    toolName,
+						Title:       title,
+						Description: desc,
+						Payload:     json.RawMessage(argsRaw),
+						Status:      "pending",
+					})
 				}
 
 				o.emitStep(ctx, run.ID, stepNum, "approval_gate", toolName,
