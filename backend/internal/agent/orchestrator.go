@@ -339,14 +339,19 @@ func (o *Orchestrator) ExecuteApprovedTool(ctx context.Context, req *models.Appr
 			AttachmentData: pdfBytes,
 		})
 
+		clientID, projectID, dbErr := o.persistQuotation(ctx, req.UserID, in.ClientName, in.ClientEmail, in.ProjectTitle, in.TotalIDR, in.Items)
+
 		result := map[string]any{
 			"quotation_number": quoNum,
+			"client_id":        clientID,
+			"project_id":       projectID,
+			"db_warning":       errString(dbErr),
 			"pdf_url":          pdfURL,
 			"storage_warning":  errString(storageErr),
 			"email_id":         emailID,
 			"email_warning":    errString(emailErr),
 		}
-		o.updateRunStatus(ctx, req.RunID, "completed", "Quotation disetujui dan telah dieksekusi.")
+		o.updateRunStatus(ctx, req.RunID, "completed", "Quotation disetujui, disimpan ke database, dan telah dieksekusi.")
 		return result, nil
 
 	case "issue_invoice_and_payment_link":
@@ -408,7 +413,11 @@ func (o *Orchestrator) ExecuteApprovedTool(ctx context.Context, req *models.Appr
 			AttachmentData: pdfBytes,
 		})
 
+		clientID, invoiceID, dbErr := o.persistInvoice(ctx, req.UserID, in.ClientName, in.ClientEmail, invNum, in.AmountIDR, in.DueDate, pdfURL, paymentURL)
+
 		result := map[string]any{
+			"invoice_id":       invoiceID,
+			"client_id":        clientID,
 			"invoice_number":   invNum,
 			"payment_url":      paymentURL,
 			"midtrans_warning": errString(payErr),
@@ -416,8 +425,9 @@ func (o *Orchestrator) ExecuteApprovedTool(ctx context.Context, req *models.Appr
 			"storage_warning":  errString(storageErr),
 			"email_id":         emailID,
 			"email_warning":    errString(emailErr),
+			"db_warning":       errString(dbErr),
 		}
-		o.updateRunStatus(ctx, req.RunID, "completed", "Invoice dan Payment Link berhasil diterbitkan.")
+		o.updateRunStatus(ctx, req.RunID, "completed", "Invoice dan Payment Link berhasil diterbitkan dan disimpan ke database.")
 		return result, nil
 
 	case "send_overdue_followup":
@@ -450,6 +460,101 @@ func (o *Orchestrator) ExecuteApprovedTool(ctx context.Context, req *models.Appr
 	default:
 		return nil, fmt.Errorf("unsupported critical tool: %s", req.ToolName)
 	}
+}
+
+func (o *Orchestrator) ensureClient(ctx context.Context, userID, name, email string) (string, error) {
+	var clientID string
+	err := o.db.QueryRow(ctx,
+		`SELECT id FROM clients WHERE user_id = $1 AND LOWER(email) = LOWER($2) LIMIT 1`,
+		userID, email,
+	).Scan(&clientID)
+	if err == nil && clientID != "" {
+		return clientID, nil
+	}
+
+	clientID = uuid.NewString()
+	_, err = o.db.Exec(ctx,
+		`INSERT INTO clients (id, user_id, name, company, email) VALUES ($1, $2, $3, '', $4)`,
+		clientID, userID, name, email,
+	)
+	if err != nil {
+		return "", fmt.Errorf("insert client: %w", err)
+	}
+	return clientID, nil
+}
+
+func (o *Orchestrator) persistQuotation(ctx context.Context, userID, clientName, clientEmail, projectTitle string, totalIDR int64, items []services.DocumentItem) (string, string, error) {
+	if o.db == nil {
+		return "", "", nil
+	}
+
+	clientID, err := o.ensureClient(ctx, userID, clientName, clientEmail)
+	if err != nil {
+		return "", "", err
+	}
+
+	tx, err := o.db.Begin(ctx)
+	if err != nil {
+		return clientID, "", fmt.Errorf("begin tx: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	projectID := uuid.NewString()
+	_, err = tx.Exec(ctx,
+		`INSERT INTO projects (id, user_id, client_id, title, brief_summary, total_amount, status)
+		 VALUES ($1, $2, $3, $4, '', $5, 'quoted')`,
+		projectID, userID, clientID, projectTitle, totalIDR,
+	)
+	if err != nil {
+		return clientID, "", fmt.Errorf("insert project: %w", err)
+	}
+
+	for _, item := range items {
+		pct := item.Percentage
+		if pct <= 0 {
+			pct = 100
+		}
+		_, err = tx.Exec(ctx,
+			`INSERT INTO milestones (id, project_id, name, percentage, amount_idr, status)
+			 VALUES ($1, $2, $3, $4, $5, 'pending')`,
+			uuid.NewString(), projectID, item.Name, pct, item.AmountIDR,
+		)
+		if err != nil {
+			return clientID, projectID, fmt.Errorf("insert milestone: %w", err)
+		}
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return clientID, projectID, fmt.Errorf("commit quotation tx: %w", err)
+	}
+	return clientID, projectID, nil
+}
+
+func (o *Orchestrator) persistInvoice(ctx context.Context, userID, clientName, clientEmail, invNum string, amountIDR int64, dueDateStr, pdfURL, paymentURL string) (string, string, error) {
+	if o.db == nil {
+		return "", "", nil
+	}
+
+	clientID, err := o.ensureClient(ctx, userID, clientName, clientEmail)
+	if err != nil {
+		return "", "", err
+	}
+
+	dueDate, parseErr := time.Parse("2006-01-02", dueDateStr)
+	if parseErr != nil {
+		dueDate = time.Now().AddDate(0, 0, 7)
+	}
+
+	invoiceID := uuid.NewString()
+	_, err = o.db.Exec(ctx,
+		`INSERT INTO invoices (id, user_id, client_id, invoice_number, amount_idr, status, due_date, pdf_url, midtrans_order_id, payment_url)
+		 VALUES ($1, $2, $3, $4, $5, 'unpaid', $6, $7, $8, $9)`,
+		invoiceID, userID, clientID, invNum, amountIDR, dueDate, pdfURL, invNum, paymentURL,
+	)
+	if err != nil {
+		return clientID, "", fmt.Errorf("insert invoice: %w", err)
+	}
+	return clientID, invoiceID, nil
 }
 
 func (o *Orchestrator) updateRunStatus(ctx context.Context, runID, status, finalAnswer string) {
