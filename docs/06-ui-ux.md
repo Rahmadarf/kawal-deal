@@ -2,7 +2,7 @@
 
 ## 1. Arah Visual & Prinsip Antarmuka
 
-- **Gaya visual:** *Clean SaaS Light Mode* — latar halaman `slate-50`, kartu putih (`bg-white`) dengan border tipis `slate-200`, warna utama aksi `blue-600`, status sukses `emerald-600`, peringatan *Approval Gate* `amber-50` / `amber-600`.
+- **Gaya visual:** *Deep Obsidian Dark Mode* (`#07090F`) dengan aksen *Signal Orange* (`#F97316`) untuk CTA utama & *Approval Gate*, serta *Electric Cobalt* (`#2557FF`) untuk *Live Agent Trace* — detail token warna, kontras WCAG, dan tipografi mengacu penuh pada [`DESIGN.md`](DESIGN.md).
 - **Satu layar kerja utama (*Single-Screen Command Center*):** Untuk keperluan *smoke test* juri dan *live demo* 2–3 menit, seluruh alur inti (*Cashflow Summary*, *Agent Runner*, *Live Agent Trace*, dan *Approval Gate Inbox*) dapat terlihat jelas pada satu halaman tanpa berpindah banyak tab.
 - **Angka keuangan selalu rapi:** Format Rupiah Indonesia (`Rp2.500.000`) menggunakan `Intl.NumberFormat('id-ID')` dan *tabular numerals* (`tabular-nums`).
 

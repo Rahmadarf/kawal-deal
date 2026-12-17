@@ -16,6 +16,7 @@ Dibangun untuk **Tech League 2026 — GDG on Campus IPB University** (Cabang Sof
 | 4 | [`04-api-and-agent-contracts.md`](04-api-and-agent-contracts.md) | Kontrak REST API, SSE *Live Agent Trace*, JSON Schema *Tool Calling* (Safe vs Critical), error code | Developer |
 | 5 | [`05-security-and-guardrails.md`](05-security-and-guardrails.md) | *Human-in-the-Loop*, validasi payload, idempotensi, verifikasi webhook Midtrans, mitigasi risiko AI | Developer |
 | 6 | [`06-ui-ux.md`](06-ui-ux.md) | Halaman, alur interaksi, *state UI*, panduan desain visual, dan skenario *live demo* 2–3 menit | Developer + Desainer |
+| 6b | [`DESIGN.md`](DESIGN.md) | Sistem desain visual (*Deep Obsidian Dark Mode* + *Signal Orange* + *Electric Cobalt* + *Acid Lime*), token warna, kontras WCAG, tipografi, dan aturan komponen | Desainer + Developer |
 | 7 | [`07-roadmap-and-testing.md`](07-roadmap-and-testing.md) | Jadwal pengerjaan (10 Des 2026 – 6 Jan 2027), pembagian peran tim, strategi uji, checklist berkas lomba | Semua |
 | 8 | [`08-deployment.md`](08-deployment.md) | Deploy Backend Go (Docker → Cloud Run/Railway), Frontend (Vercel), Supabase, webhook Midtrans, *runbook* Final | Developer |
 | 9 | [`09-git-workflow.md`](09-git-workflow.md) | SOP Git tim: 1 branch per orang, 1 commit per pekerjaan, `merge --no-ff` oleh Lead, `rebase` wajib + *cheat sheet* | Semua |
