@@ -13,6 +13,7 @@ Urutan baca yang diwajibkan:
    - Kontrak REST API, SSE & JSON Schema *Tools* → [`docs/04-api-and-agent-contracts.md`](docs/04-api-and-agent-contracts.md)
    - Keamanan, *guardrails* AI & idempotensi → [`docs/05-security-and-guardrails.md`](docs/05-security-and-guardrails.md)
    - Desain UI/UX, *state* antarmuka & alur demo → [`docs/06-ui-ux.md`](docs/06-ui-ux.md)
+   - Sistem desain visual, token warna & tipografi → [`docs/DESIGN.md`](docs/DESIGN.md)
    - Jadwal, pembagian peran, skenario *smoke test* & checklist lomba → [`docs/07-roadmap-and-testing.md`](docs/07-roadmap-and-testing.md)
    - Panduan deployment & *runbook* Hari-H → [`docs/08-deployment.md`](docs/08-deployment.md)
    - SOP Git (`merge --no-ff`, `rebase`, konvensi commit) → [`docs/09-git-workflow.md`](docs/09-git-workflow.md)
