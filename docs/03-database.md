@@ -122,13 +122,14 @@ erDiagram
 |---|-------|--------|------------------------------|
 | 1 | `users` | Profil freelancer / studio | `email` UNIQUE. Akun demo memakai UUID tetap `00000000-0000-0000-0000-000000000001` |
 | 2 | `rate_cards` | Katalog layanan & tarif acuan | `rate_idr >= 0` (`BIGINT`). Dibaca langsung oleh *Safe Tool* `get_rate_cards` |
-| 3 | `clients` | Data klien penerima dokumen | Menggunakan data sintetis/dummy untuk lingkungan demo |
+| 3 | `clients` | Data klien penerima dokumen | Menyimpan `email` **dan** `phone` (nomor WA format `628...`). Menggunakan data sintetis/dummy untuk demo |
 | 4 | `projects` | Proyek hasil ekstraksi brief | `status IN ('draft', 'quoted', 'active', 'completed')` |
 | 5 | `milestones` | Termin pembayaran proyek | `percentage` (mis. 40, 60), `status IN ('pending', 'invoiced', 'paid')` |
 | 6 | `invoices` | Tagihan resmi + tautan bayar | `invoice_number` UNIQUE, `status IN ('unpaid', 'paid', 'overdue')`, menyimpan `pdf_url` (Supabase Storage) dan `payment_url` (Midtrans) |
 | 7 | `agent_runs` | Sesi eksekusi AI Agent | `status IN ('running', 'waiting_approval', 'completed', 'failed')` |
 | 8 | `agent_steps` | Jejak langkah *Live Agent Trace* | `step_type IN ('thought', 'tool_call', 'tool_result', 'approval_gate', 'final')`, payload tersimpan dalam `JSONB` |
 | 9 | `approval_requests` | Antrean *Human-in-the-Loop* | `status IN ('pending', 'approved', 'rejected', 'executed')`. `payload` menyimpan argumen *Critical Tool* yang dapat diedit manusia sebelum dieksekusi |
+| 10 | `notification_logs` | Sistem pencatatan pemberitahuan (Email & WA) | `channel IN ('email', 'whatsapp')`, `status IN ('sent', 'failed')`, menyimpan `recipient`, `subject`, `message_body`, `provider_ref`, dan `error_message` (migrasi `002_whatsapp_notifications.sql`) |
 
 ## 3. Indeks
 

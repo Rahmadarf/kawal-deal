@@ -21,8 +21,9 @@ const systemPrompt = `Anda adalah KawalDeal AI Agent — asisten otonom untuk fr
 Tugas Anda:
 1. Memecah instruksi tingkat tinggi (brief klien, permintaan tagihan, atau audit invoice jatuh tempo) menjadi langkah-langkah kerja (sub-tasks).
 2. Selalu periksa data yang relevan terlebih dahulu menggunakan safe tools (seperti get_rate_cards atau list_overdue_invoices).
-3. Untuk aksi eksternal atau finansial (kirim quotation, terbitkan invoice + payment link, atau kirim email follow-up), panggil critical tool yang sesuai. Sistem akan otomatis menahan aksi tersebut di Approval Gate agar manusia (freelancer) meninjau dan menyetujuinya terlebih dahulu.
-4. Gunakan Bahasa Indonesia yang profesional dan ringkas.`
+3. Untuk aksi eksternal atau finansial (kirim quotation, terbitkan invoice + payment link, atau kirim follow-up), selalu siapkan DUA saluran komunikasi sekaligus: (a) Email formal profesional untuk arsip & dokumen PDF, dan (b) pesan WhatsApp (whatsapp_message) yang singkat, ramah, dan mudah dibaca di HP klien.
+4. Panggil critical tool yang sesuai. Sistem akan otomatis menahan aksi tersebut di Approval Gate agar manusia (freelancer) meninjau dan menyetujuinya terlebih dahulu.
+5. Gunakan Bahasa Indonesia yang profesional dan ringkas.`
 
 type Orchestrator struct {
 	cfg      *config.Config
@@ -32,6 +33,7 @@ type Orchestrator struct {
 	midtrans *services.MidtransService
 	email    *services.EmailService
 	storage  *services.StorageService
+	whatsapp *services.WhatsAppService
 
 	// In-memory SSE subscribers keyed by runID for live trace streaming
 	mu          sync.RWMutex
@@ -45,6 +47,7 @@ func NewOrchestrator(
 	midtrans *services.MidtransService,
 	email *services.EmailService,
 	storage *services.StorageService,
+	whatsapp *services.WhatsAppService,
 ) *Orchestrator {
 	var client openai.Client
 	if cfg.OpenAIAPIKey != "" {
@@ -58,6 +61,7 @@ func NewOrchestrator(
 		midtrans:    midtrans,
 		email:       email,
 		storage:     storage,
+		whatsapp:    whatsapp,
 		subscribers: make(map[string][]chan models.AgentStep),
 	}
 }
@@ -253,10 +257,10 @@ func (o *Orchestrator) executeSafeTool(ctx context.Context, userID, toolName, ar
 
 	case "list_overdue_invoices":
 		if o.db == nil {
-			return `[{"invoice_number":"INV-2026-004","client_name":"Budi Santoso","client_email":"budi@kopinusantara.demo","amount_idr":4500000,"days_overdue":5,"payment_url":"https://app.sandbox.midtrans.com/snap/v2/vtweb/demo"}]`
+			return `[{"invoice_number":"INV-2026-004","client_name":"Budi Santoso","client_email":"budi@kopinusantara.demo","client_phone":"6281200000001","amount_idr":4500000,"days_overdue":5,"payment_url":"https://app.sandbox.midtrans.com/snap/v2/vtweb/demo"}]`
 		}
 		rows, err := o.db.Query(ctx,
-			`SELECT i.invoice_number, c.name, c.email, i.amount_idr, i.due_date, COALESCE(i.payment_url, '')
+			`SELECT i.invoice_number, c.name, c.email, COALESCE(c.phone, ''), i.amount_idr, i.due_date, COALESCE(i.payment_url, '')
 			 FROM invoices i JOIN clients c ON c.id = i.client_id
 			 WHERE i.user_id = $1 AND i.status IN ('unpaid', 'overdue') AND i.due_date <= CURRENT_DATE + INTERVAL '2 days'`,
 			userID,
@@ -267,15 +271,16 @@ func (o *Orchestrator) executeSafeTool(ctx context.Context, userID, toolName, ar
 		defer rows.Close()
 		var list []map[string]any
 		for rows.Next() {
-			var invNum, cName, cEmail, payURL string
+			var invNum, cName, cEmail, cPhone, payURL string
 			var amount int64
 			var due time.Time
-			if err := rows.Scan(&invNum, &cName, &cEmail, &amount, &due, &payURL); err == nil {
+			if err := rows.Scan(&invNum, &cName, &cEmail, &cPhone, &amount, &due, &payURL); err == nil {
 				days := int(time.Since(due).Hours() / 24)
 				list = append(list, map[string]any{
 					"invoice_number": invNum,
 					"client_name":    cName,
 					"client_email":   cEmail,
+					"client_phone":   cPhone,
 					"amount_idr":     amount,
 					"days_overdue":   days,
 					"payment_url":    payURL,
@@ -303,13 +308,15 @@ func (o *Orchestrator) ExecuteApprovedTool(ctx context.Context, req *models.Appr
 	switch req.ToolName {
 	case "send_quotation_to_client":
 		var in struct {
-			ProjectTitle string                  `json:"project_title"`
-			ClientName   string                  `json:"client_name"`
-			ClientEmail  string                  `json:"client_email"`
-			TotalIDR     int64                   `json:"total_idr"`
-			EmailSubject string                  `json:"email_subject"`
-			EmailBody    string                  `json:"email_body"`
-			Items        []services.DocumentItem `json:"items"`
+			ProjectTitle    string                  `json:"project_title"`
+			ClientName      string                  `json:"client_name"`
+			ClientEmail     string                  `json:"client_email"`
+			ClientPhone     string                  `json:"client_phone"`
+			TotalIDR        int64                   `json:"total_idr"`
+			EmailSubject    string                  `json:"email_subject"`
+			EmailBody       string                  `json:"email_body"`
+			WhatsAppMessage string                  `json:"whatsapp_message"`
+			Items           []services.DocumentItem `json:"items"`
 		}
 		if err := json.Unmarshal(payloadBytes, &in); err != nil {
 			return nil, fmt.Errorf("invalid payload: %w", err)
@@ -339,26 +346,51 @@ func (o *Orchestrator) ExecuteApprovedTool(ctx context.Context, req *models.Appr
 			AttachmentData: pdfBytes,
 		})
 
+		waBody := in.WhatsAppMessage
+		if waBody == "" {
+			waBody = fmt.Sprintf("Halo %s, penawaran (%s) untuk proyek *%s* telah dikirim ke email Anda (%s).", in.ClientName, quoNum, in.ProjectTitle, in.ClientEmail)
+		}
+		if pdfURL != "" {
+			waBody += fmt.Sprintf("\n\nDokumen PDF: %s", pdfURL)
+		}
+		waRef, waErr := o.whatsapp.Send(ctx, services.SendWhatsAppInput{
+			To:      in.ClientPhone,
+			Message: waBody,
+		})
+
+		clientID, projectID, dbErr := o.persistQuotation(ctx, req.UserID, in.ClientName, in.ClientEmail, in.ClientPhone, in.ProjectTitle, in.TotalIDR, in.Items)
+		o.logNotification(ctx, req.UserID, clientID, "", req.ID, "email", in.ClientEmail, in.EmailSubject, in.EmailBody, emailID, emailErr)
+		if in.ClientPhone != "" {
+			o.logNotification(ctx, req.UserID, clientID, "", req.ID, "whatsapp", services.NormalizeIndoPhone(in.ClientPhone), "", waBody, waRef, waErr)
+		}
+
 		result := map[string]any{
 			"quotation_number": quoNum,
+			"client_id":        clientID,
+			"project_id":       projectID,
+			"db_warning":       errString(dbErr),
 			"pdf_url":          pdfURL,
 			"storage_warning":  errString(storageErr),
 			"email_id":         emailID,
 			"email_warning":    errString(emailErr),
+			"whatsapp_ref":     waRef,
+			"whatsapp_warning": errString(waErr),
 		}
-		o.updateRunStatus(ctx, req.RunID, "completed", "Quotation disetujui dan telah dieksekusi.")
+		o.updateRunStatus(ctx, req.RunID, "completed", "Quotation disetujui, disimpan ke database, dan dikirim via Email + WhatsApp.")
 		return result, nil
 
 	case "issue_invoice_and_payment_link":
 		var in struct {
-			ClientName    string `json:"client_name"`
-			ClientEmail   string `json:"client_email"`
-			ProjectTitle  string `json:"project_title"`
-			MilestoneName string `json:"milestone_name"`
-			AmountIDR     int64  `json:"amount_idr"`
-			DueDate       string `json:"due_date"`
-			EmailSubject  string `json:"email_subject"`
-			EmailBody     string `json:"email_body"`
+			ClientName      string `json:"client_name"`
+			ClientEmail     string `json:"client_email"`
+			ClientPhone     string `json:"client_phone"`
+			ProjectTitle    string `json:"project_title"`
+			MilestoneName   string `json:"milestone_name"`
+			AmountIDR       int64  `json:"amount_idr"`
+			DueDate         string `json:"due_date"`
+			EmailSubject    string `json:"email_subject"`
+			EmailBody       string `json:"email_body"`
+			WhatsAppMessage string `json:"whatsapp_message"`
 		}
 		if err := json.Unmarshal(payloadBytes, &in); err != nil {
 			return nil, fmt.Errorf("invalid payload: %w", err)
@@ -408,7 +440,30 @@ func (o *Orchestrator) ExecuteApprovedTool(ctx context.Context, req *models.Appr
 			AttachmentData: pdfBytes,
 		})
 
+		waBody := in.WhatsAppMessage
+		if waBody == "" {
+			waBody = fmt.Sprintf("Halo %s, invoice *%s* untuk *%s (%s)* telah diterbitkan dan juga dikirim ke email Anda.", in.ClientName, invNum, in.ProjectTitle, in.MilestoneName)
+		}
+		if paymentURL != "" {
+			waBody += fmt.Sprintf("\n\nLink Pembayaran: %s", paymentURL)
+		}
+		if pdfURL != "" {
+			waBody += fmt.Sprintf("\nPDF Invoice: %s", pdfURL)
+		}
+		waRef, waErr := o.whatsapp.Send(ctx, services.SendWhatsAppInput{
+			To:      in.ClientPhone,
+			Message: waBody,
+		})
+
+		clientID, invoiceID, dbErr := o.persistInvoice(ctx, req.UserID, in.ClientName, in.ClientEmail, in.ClientPhone, invNum, in.AmountIDR, in.DueDate, pdfURL, paymentURL)
+		o.logNotification(ctx, req.UserID, clientID, invoiceID, req.ID, "email", in.ClientEmail, in.EmailSubject, htmlBody, emailID, emailErr)
+		if in.ClientPhone != "" {
+			o.logNotification(ctx, req.UserID, clientID, invoiceID, req.ID, "whatsapp", services.NormalizeIndoPhone(in.ClientPhone), "", waBody, waRef, waErr)
+		}
+
 		result := map[string]any{
+			"invoice_id":       invoiceID,
+			"client_id":        clientID,
 			"invoice_number":   invNum,
 			"payment_url":      paymentURL,
 			"midtrans_warning": errString(payErr),
@@ -416,17 +471,24 @@ func (o *Orchestrator) ExecuteApprovedTool(ctx context.Context, req *models.Appr
 			"storage_warning":  errString(storageErr),
 			"email_id":         emailID,
 			"email_warning":    errString(emailErr),
+			"whatsapp_ref":     waRef,
+			"whatsapp_warning": errString(waErr),
+			"db_warning":       errString(dbErr),
 		}
-		o.updateRunStatus(ctx, req.RunID, "completed", "Invoice dan Payment Link berhasil diterbitkan.")
+		o.updateRunStatus(ctx, req.RunID, "completed", "Invoice & Payment Link berhasil diterbitkan dan dikirim via Email + WhatsApp.")
 		return result, nil
 
 	case "send_overdue_followup":
 		var in struct {
-			InvoiceNumber string `json:"invoice_number"`
-			ClientEmail   string `json:"client_email"`
-			Tone          string `json:"tone"`
-			EmailSubject  string `json:"email_subject"`
-			EmailBody     string `json:"email_body"`
+			InvoiceNumber   string `json:"invoice_number"`
+			ClientName      string `json:"client_name"`
+			ClientEmail     string `json:"client_email"`
+			ClientPhone     string `json:"client_phone"`
+			Tone            string `json:"tone"`
+			EmailSubject    string `json:"email_subject"`
+			EmailBody       string `json:"email_body"`
+			WhatsAppMessage string `json:"whatsapp_message"`
+			PaymentURL      string `json:"payment_url"`
 		}
 		if err := json.Unmarshal(payloadBytes, &in); err != nil {
 			return nil, fmt.Errorf("invalid payload: %w", err)
@@ -438,18 +500,169 @@ func (o *Orchestrator) ExecuteApprovedTool(ctx context.Context, req *models.Appr
 			HTMLBody: in.EmailBody,
 		})
 
-		result := map[string]any{
-			"invoice_number": in.InvoiceNumber,
-			"tone":           in.Tone,
-			"email_id":       emailID,
-			"email_warning":  errString(emailErr),
+		waBody := in.WhatsAppMessage
+		if waBody == "" {
+			waBody = fmt.Sprintf("Halo %s, ini pengingat pembayaran untuk invoice *%s*.", in.ClientName, in.InvoiceNumber)
 		}
-		o.updateRunStatus(ctx, req.RunID, "completed", "Email pengingat penagihan berhasil dikirim.")
+		if in.PaymentURL != "" {
+			waBody += fmt.Sprintf("\n\nLink Pembayaran: %s", in.PaymentURL)
+		}
+		waRef, waErr := o.whatsapp.Send(ctx, services.SendWhatsAppInput{
+			To:      in.ClientPhone,
+			Message: waBody,
+		})
+
+		clientID, _ := o.ensureClient(ctx, req.UserID, in.ClientName, in.ClientEmail, in.ClientPhone)
+		o.logNotification(ctx, req.UserID, clientID, "", req.ID, "email", in.ClientEmail, in.EmailSubject, in.EmailBody, emailID, emailErr)
+		if in.ClientPhone != "" {
+			o.logNotification(ctx, req.UserID, clientID, "", req.ID, "whatsapp", services.NormalizeIndoPhone(in.ClientPhone), "", waBody, waRef, waErr)
+		}
+
+		result := map[string]any{
+			"invoice_number":   in.InvoiceNumber,
+			"tone":             in.Tone,
+			"email_id":         emailID,
+			"email_warning":    errString(emailErr),
+			"whatsapp_ref":     waRef,
+			"whatsapp_warning": errString(waErr),
+		}
+		o.updateRunStatus(ctx, req.RunID, "completed", "Pengingat penagihan berhasil dikirim via Email + WhatsApp.")
 		return result, nil
 
 	default:
 		return nil, fmt.Errorf("unsupported critical tool: %s", req.ToolName)
 	}
+}
+
+func (o *Orchestrator) ensureClient(ctx context.Context, userID, name, email, phone string) (string, error) {
+	if o.db == nil {
+		return "", nil
+	}
+	normPhone := services.NormalizeIndoPhone(phone)
+	var clientID string
+	err := o.db.QueryRow(ctx,
+		`SELECT id FROM clients WHERE user_id = $1 AND LOWER(email) = LOWER($2) LIMIT 1`,
+		userID, email,
+	).Scan(&clientID)
+	if err == nil && clientID != "" {
+		if normPhone != "" {
+			_, _ = o.db.Exec(ctx, `UPDATE clients SET phone = $1 WHERE id = $2`, normPhone, clientID)
+		}
+		return clientID, nil
+	}
+
+	clientID = uuid.NewString()
+	_, err = o.db.Exec(ctx,
+		`INSERT INTO clients (id, user_id, name, company, email, phone) VALUES ($1, $2, $3, '', $4, $5)`,
+		clientID, userID, name, email, normPhone,
+	)
+	if err != nil {
+		return "", fmt.Errorf("insert client: %w", err)
+	}
+	return clientID, nil
+}
+
+func (o *Orchestrator) persistQuotation(ctx context.Context, userID, clientName, clientEmail, clientPhone, projectTitle string, totalIDR int64, items []services.DocumentItem) (string, string, error) {
+	if o.db == nil {
+		return "", "", nil
+	}
+
+	clientID, err := o.ensureClient(ctx, userID, clientName, clientEmail, clientPhone)
+	if err != nil {
+		return "", "", err
+	}
+
+	tx, err := o.db.Begin(ctx)
+	if err != nil {
+		return clientID, "", fmt.Errorf("begin tx: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	projectID := uuid.NewString()
+	_, err = tx.Exec(ctx,
+		`INSERT INTO projects (id, user_id, client_id, title, brief_summary, total_amount, status)
+		 VALUES ($1, $2, $3, $4, '', $5, 'quoted')`,
+		projectID, userID, clientID, projectTitle, totalIDR,
+	)
+	if err != nil {
+		return clientID, "", fmt.Errorf("insert project: %w", err)
+	}
+
+	for _, item := range items {
+		pct := item.Percentage
+		if pct <= 0 {
+			pct = 100
+		}
+		_, err = tx.Exec(ctx,
+			`INSERT INTO milestones (id, project_id, name, percentage, amount_idr, status)
+			 VALUES ($1, $2, $3, $4, $5, 'pending')`,
+			uuid.NewString(), projectID, item.Name, pct, item.AmountIDR,
+		)
+		if err != nil {
+			return clientID, projectID, fmt.Errorf("insert milestone: %w", err)
+		}
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return clientID, projectID, fmt.Errorf("commit quotation tx: %w", err)
+	}
+	return clientID, projectID, nil
+}
+
+func (o *Orchestrator) persistInvoice(ctx context.Context, userID, clientName, clientEmail, clientPhone, invNum string, amountIDR int64, dueDateStr, pdfURL, paymentURL string) (string, string, error) {
+	if o.db == nil {
+		return "", "", nil
+	}
+
+	clientID, err := o.ensureClient(ctx, userID, clientName, clientEmail, clientPhone)
+	if err != nil {
+		return "", "", err
+	}
+
+	dueDate, parseErr := time.Parse("2006-01-02", dueDateStr)
+	if parseErr != nil {
+		dueDate = time.Now().AddDate(0, 0, 7)
+	}
+
+	invoiceID := uuid.NewString()
+	_, err = o.db.Exec(ctx,
+		`INSERT INTO invoices (id, user_id, client_id, invoice_number, amount_idr, status, due_date, pdf_url, midtrans_order_id, payment_url)
+		 VALUES ($1, $2, $3, $4, $5, 'unpaid', $6, $7, $8, $9)`,
+		invoiceID, userID, clientID, invNum, amountIDR, dueDate, pdfURL, invNum, paymentURL,
+	)
+	if err != nil {
+		return clientID, "", fmt.Errorf("insert invoice: %w", err)
+	}
+	return clientID, invoiceID, nil
+}
+
+func (o *Orchestrator) logNotification(ctx context.Context, userID, clientID, invoiceID, approvalID, channel, recipient, subject, body, providerRef string, sendErr error) {
+	if o.db == nil || recipient == "" {
+		return
+	}
+	status := "sent"
+	errMsg := ""
+	if sendErr != nil {
+		status = "failed"
+		errMsg = sendErr.Error()
+	}
+
+	var cID, iID, aID any
+	if clientID != "" {
+		cID = clientID
+	}
+	if invoiceID != "" {
+		iID = invoiceID
+	}
+	if approvalID != "" {
+		aID = approvalID
+	}
+
+	_, _ = o.db.Exec(ctx,
+		`INSERT INTO notification_logs (id, user_id, client_id, invoice_id, approval_request_id, channel, recipient, subject, message_body, status, provider_ref, error_message)
+		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
+		uuid.NewString(), userID, cID, iID, aID, channel, recipient, subject, body, status, providerRef, errMsg,
+	)
 }
 
 func (o *Orchestrator) updateRunStatus(ctx context.Context, runID, status, finalAnswer string) {

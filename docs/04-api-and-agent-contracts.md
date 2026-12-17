@@ -15,6 +15,17 @@ Format request & response: `application/json` (kecuali SSE `text/event-stream`).
 | `POST` | `/api/auth/demo-login` | Mengembalikan sesi pengguna Demo (`KawalDeal Studio`) tanpa registrasi | `200 OK` |
 | `GET` | `/api/dashboard/summary` | Mengembalikan ringkasan *cashflow* (`total_paid_idr`, `total_pending_idr`, `total_overdue_idr`, `pending_approvals`, `active_projects`) | `200 OK` |
 
+### 1.1b Master Data (Rate Cards, Projects & Invoices)
+
+| Method | Path | Request Body / Query | Fungsi | Status Sukses |
+|--------|------|----------------------|--------|---------------|
+| `GET` | `/api/rate-cards` | — | Daftar *rate card* milik user | `200 OK` |
+| `POST` | `/api/rate-cards` | `{ "service_name", "unit", "rate_idr", "description" }` | Tambah *rate card* baru (`rate_idr >= 0`) | `201 Created` |
+| `DELETE` | `/api/rate-cards/:id` | — | Hapus *rate card* berdasarkan ID | `200 OK` |
+| `GET` | `/api/projects` | — | Daftar proyek beserta `client_name`, `client_email`, dan array `milestones[]` | `200 OK` |
+| `GET` | `/api/invoices` | `?status=paid\|unpaid\|overdue` *(opsional)* | Daftar invoice beserta `client_name`, `client_email`, `client_phone`, `pdf_url`, dan `payment_url` | `200 OK` |
+| `GET` | `/api/notifications` | `?channel=email\|whatsapp` *(opsional)* | Riwayat pencatatan pemberitahuan Email & WhatsApp (`notification_logs`) | `200 OK` |
+
 ### 1.2 AI Agent Runs & Live Trace (SSE)
 
 #### `POST /api/agent/runs`
@@ -91,16 +102,16 @@ Seluruh *tool* didaftarkan di [`backend/internal/agent/tools.go`](../backend/int
 ### 2.2 Critical Tools (Wajib Berhenti di Approval Gate)
 
 #### 1. `send_quotation_to_client`
-- **Aksi saat Approved:** Generate PDF Quotation (`maroto/v2`) → Upload Supabase Storage → Kirim Email + lampiran PDF via Resend.
-- **Required fields:** `project_title`, `client_name`, `client_email`, `total_idr`, `email_subject`, `email_body`, `items[]` (`name`, `percentage`, `amount_idr`).
+- **Aksi saat Approved:** Generate PDF Quotation (`maroto/v2`) → Upload Supabase Storage → Kirim **Email + lampiran PDF (Resend)** & **Notifikasi WhatsApp (Fonnte)** → Catat keduanya ke `notification_logs`.
+- **Fields:** `project_title`, `client_name`, `client_email`, `client_phone`, `total_idr`, `email_subject`, `email_body`, `whatsapp_message`, `items[]` (`name`, `percentage`, `amount_idr`).
 
 #### 2. `issue_invoice_and_payment_link`
-- **Aksi saat Approved:** Panggil Midtrans Snap Sandbox API (`redirect_url`) → Generate PDF Invoice (`maroto/v2`) → Upload Supabase Storage → Kirim Email tagihan + PDF + tombol bayar via Resend.
-- **Required fields:** `client_name`, `client_email`, `project_title`, `milestone_name`, `amount_idr`, `due_date` (`YYYY-MM-DD`), `email_subject`, `email_body`.
+- **Aksi saat Approved:** Panggil Midtrans Snap Sandbox API (`redirect_url`) → Generate PDF Invoice (`maroto/v2`) → Upload Supabase Storage → Kirim **Email tagihan + PDF (Resend)** & **Notifikasi WhatsApp + Payment Link (Fonnte)** → Catat keduanya ke `notification_logs`.
+- **Fields:** `client_name`, `client_email`, `client_phone`, `project_title`, `milestone_name`, `amount_idr`, `due_date` (`YYYY-MM-DD`), `email_subject`, `email_body`, `whatsapp_message`.
 
 #### 3. `send_overdue_followup`
-- **Aksi saat Approved:** Kirim email pengingat penagihan via Resend dengan nada yang telah disetujui freelancer.
-- **Required fields:** `invoice_number`, `client_name`, `client_email`, `tone` (`friendly` | `professional` | `firm`), `email_subject`, `email_body`, `payment_url` (opsional).
+- **Aksi saat Approved:** Kirim **Email pengingat (Resend)** & **Pesan WhatsApp pengingat (Fonnte)** sesuai nada yang disetujui freelancer → Catat keduanya ke `notification_logs`.
+- **Fields:** `invoice_number`, `client_name`, `client_email`, `client_phone`, `tone` (`friendly` | `professional` | `firm`), `email_subject`, `email_body`, `whatsapp_message`, `payment_url` (opsional).
 
 ---
 

@@ -29,6 +29,7 @@ type Client struct {
 	Name      string    `json:"name"`
 	Company   string    `json:"company"`
 	Email     string    `json:"email"`
+	Phone     string    `json:"phone"`
 	CreatedAt time.Time `json:"created_at"`
 }
 
@@ -59,6 +60,7 @@ type Invoice struct {
 	ClientID        string     `json:"client_id"`
 	ClientName      string     `json:"client_name,omitempty"`
 	ClientEmail     string     `json:"client_email,omitempty"`
+	ClientPhone     string     `json:"client_phone,omitempty"`
 	MilestoneID     *string    `json:"milestone_id,omitempty"`
 	InvoiceNumber   string     `json:"invoice_number"`
 	AmountIDR       int64      `json:"amount_idr"`
@@ -114,4 +116,21 @@ type DashboardSummary struct {
 	TotalOverdueIDR  int64 `json:"total_overdue_idr"`
 	PendingApprovals int   `json:"pending_approvals"`
 	ActiveProjects   int   `json:"active_projects"`
+}
+
+type NotificationLog struct {
+	ID                string    `json:"id"`
+	UserID            string    `json:"user_id"`
+	ClientID          *string   `json:"client_id,omitempty"`
+	ClientName        string    `json:"client_name,omitempty"`
+	InvoiceID         *string   `json:"invoice_id,omitempty"`
+	ApprovalRequestID *string   `json:"approval_request_id,omitempty"`
+	Channel           string    `json:"channel"` // email, whatsapp
+	Recipient         string    `json:"recipient"`
+	Subject           string    `json:"subject,omitempty"`
+	MessageBody       string    `json:"message_body"`
+	Status            string    `json:"status"` // sent, failed
+	ProviderRef       string    `json:"provider_ref,omitempty"`
+	ErrorMessage      string    `json:"error_message,omitempty"`
+	CreatedAt         time.Time `json:"created_at"`
 }

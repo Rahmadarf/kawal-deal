@@ -23,9 +23,10 @@ Hasil akhir yang diharapkan:
 
 | Area | Fitur |
 |------|-------|
-| **Brief-to-Quotation Agent** | Input teks brief klien → agen membaca *rate card* di DB → memecah *deliverables* & *milestone* → menghitung estimasi biaya → *Approval Gate* → generate PDF Quotation (`maroto/v2`) → upload Supabase Storage → kirim email (Resend) |
-| **Auto-Invoicing & Payment Link** | Permintaan tagihan *milestone* → *Approval Gate* → terbitkan nomor invoice → panggil Midtrans Sandbox API untuk *payment link* aktif → generate PDF Invoice → kirim email tagihan |
-| **Smart Overdue & Follow-Up** | Deteksi invoice mendekati/melewati jatuh tempo → penyusunan pesan adaptif (*friendly* / *professional* / *firm*) → *Approval Gate* (bisa edit pesan) → kirim email pengingat + *payment link* |
+| **Brief-to-Quotation Agent** | Input teks brief klien (termasuk Email & nomor WA) → agen membaca *rate card* di DB → memecah *deliverables* & *milestone* → menghitung estimasi biaya → *Approval Gate* → generate PDF Quotation (`maroto/v2`) → upload Supabase Storage → kirim **Email (Resend) + Notifikasi WA (Fonnte)** |
+| **Auto-Invoicing & Payment Link** | Permintaan tagihan *milestone* → *Approval Gate* → terbitkan nomor invoice → panggil Midtrans Sandbox API untuk *payment link* aktif → generate PDF Invoice → kirim **Email resmi + Notifikasi WA** berisi tautan PDF & bayar |
+| **Smart Overdue & Follow-Up** | Deteksi invoice mendekati/melewati jatuh tempo → penyusunan pesan adaptif (*friendly* / *professional* / *firm*) untuk Email & WA → *Approval Gate* (bisa edit pesan) → kirim Email + WA pengingat |
+| **Sistem Pencatatan Notifikasi** | Tabel `notification_logs` mencatat setiap pengiriman Email & WhatsApp (`channel`, penerima, isi pesan, status `sent`/`failed`, timestamp) agar freelancer punya jejak audit komunikasi |
 | **Webhook Pembayaran Otomatis** | Endpoint `POST /api/webhooks/midtrans` dengan verifikasi tanda tangan SHA-512 untuk memperbarui status invoice menjadi `paid` otomatis |
 | **Live Agent Trace & Approval Inbox** | Streaming langkah agen secara *real-time* via SSE + kotak persetujuan (*Approve / Edit Payload / Reject*) + kartu ringkasan *cashflow* (*Paid, Pending, Overdue*) |
 | **Master Data Ringkas** | Pengelolaan *Rate Card* dan daftar proyek/invoice agar demo bisa disesuaikan |
@@ -33,7 +34,7 @@ Hasil akhir yang diharapkan:
 ### Tidak termasuk (Versi 1)
 
 - Akuntansi pajak/pembukuan penuh (e-Faktur, laporan laba rugi akuntansi).
-- Integrasi WhatsApp Business API berbayar (cukup email nyata via Resend + webhook; WhatsApp masuk *roadmap* pasca-kompetisi).
+- Bot chat interaktif 2 arah di WhatsApp (V1 fokus pada *outbound notification bridge* `Freelancer → KawalDeal → WA Client` + pencatatan di `notification_logs`; balasan 2 arah masuk *roadmap* pasca-kompetisi).
 - Transaksi uang sungguhan (seluruh pembayaran memakai **Midtrans Sandbox**).
 - Aplikasi mobile native (web responsif desktop + mobile sudah cukup).
 - Multi-currency (fokus rupiah / IDR).

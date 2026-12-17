@@ -22,6 +22,8 @@ type Config struct {
 	MidtransIsProduction  bool
 	ResendAPIKey          string
 	ResendFromEmail       string
+	WhatsAppAPIURL        string
+	WhatsAppAPIToken      string
 }
 
 func Load() *Config {
@@ -44,6 +46,8 @@ func Load() *Config {
 		MidtransIsProduction:  os.Getenv("MIDTRANS_IS_PRODUCTION") == "true",
 		ResendAPIKey:          os.Getenv("RESEND_API_KEY"),
 		ResendFromEmail:       getEnv("RESEND_FROM_EMAIL", "KawalDeal <onboarding@resend.dev>"),
+		WhatsAppAPIURL:        getEnv("WHATSAPP_API_URL", "https://api.fonnte.com/send"),
+		WhatsAppAPIToken:      os.Getenv("WHATSAPP_API_TOKEN"),
 	}
 }
 

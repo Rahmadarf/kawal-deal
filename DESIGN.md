@@ -4,27 +4,26 @@ description: "Framework-agnostic design rules for KawalDeal web and mobile app i
 
 # ─── Colors ───────────────────────────────────────────────
 colors:
-  # Brand
-  primary:       "#F97316"   # Signal Orange — Primary CTA & Approval Gate
-  primaryStrong: "#EA580C"   # Signal Orange Hover / High-emphasis
-  primarySoft:   "#2557FF"   # Electric Cobalt — AI Agent & Live Trace
-  accent:        "#6085FF"   # Periwinkle — Editorial accent & tool badges
-  accentLime:    "#C8F93D"   # Acid Lime — Restrained live/connected dot only
+  # Brand (White + 1 Signature Accent: Deep Cobalt)
+  primary:       "#1D4ED8"   # Deep Cobalt — Primary CTA, Active Nav, Key Accent
+  primaryStrong: "#1E40AF"   # Deep Cobalt Hover / High-emphasis
+  primarySoft:   "#EFF6FF"   # Soft Cobalt Tint — Selected Pill, Hover & Active Fill
+  accent:        "#2563EB"   # Cobalt Mid — Focus Ring, Links & AI Trace Accent
 
-  # Surfaces (Deep Obsidian Dark Mode)
-  surface:       "#07090F"   # Deep Obsidian Canvas
-  surfaceCard:   "#0F1422"   # Dashboard Cards & Panels
-  surfaceMuted:  "#161D30"   # Inputs, JSON Trace & Elevated Surfaces
+  # Surfaces (Clean Light Mode ala lais.web.id — White + Warm Stone Neutrals)
+  surface:       "#FFFFFF"   # Pure White Canvas & Cards
+  surfaceCard:   "#FFFFFF"   # Dashboard Cards & Panels
+  surfaceMuted:  "#F5F3F0"   # Warm Stone Muted Surface (Inputs, Secondary Panels, Code)
 
   # Text & Border
-  text:          "#F8FAFC"   # Primary Crisp White Text
-  textMuted:     "#94A3B8"   # Secondary Labels & Helper Text
-  border:        "#1F2942"   # Hairline Card & Section Borders
+  text:          "#1C1917"   # Warm Charcoal Primary Ink
+  textMuted:     "#6B645E"   # Warm Stone Secondary Text
+  border:        "#ECE8E4"   # Hairline Warm Stone Border
 
-  # Feedback
-  success:       "#22C55E"
-  warning:       "#F59E0B"
-  danger:        "#EF4444"
+  # Feedback (Semantic Only)
+  success:       "#047857"   # Emerald — Paid, Connected, Sent
+  warning:       "#B45309"   # Amber — Pending Approval Gate / Unpaid
+  danger:        "#B91C1C"   # Crimson — Overdue / Reject / Error
 
 # ─── Typography ───────────────────────────────────────────
 typography:
@@ -98,11 +97,11 @@ This file is a portable design skill. Any AI or engineer should be able to read 
 7. Verify desktop and mobile before finishing.
 
 ## Visual Direction
-- Color direction: Obsidian Signal - Deep Obsidian dark UI (`#07090F`) with Signal Orange (`#F97316`) primary actions & Human-in-the-Loop Approval Gate, Electric Cobalt (`#2557FF`) AI Agent identity, and restrained Acid Lime (`#C8F93D`) live status indicators.
+- Color direction: Pure White & Deep Cobalt — Strictly light mode (`#FFFFFF`) paired with warm stone neutrals (`#1C1917`, `#6B645E`, `#F5F3F0`, `#ECE8E4`) and 1 signature accent color: **Deep Cobalt (`#1D4ED8`)** (inspired by the clean, restrained visual discipline of `lais.web.id`).
 - Typography direction: Geist UI - Modern SaaS screens with crisp `tabular-nums` for IDR financial figures.
 - Style direction: Dashboard - Operational SaaS dashboards with KPI cards, chart panels, side rails, filters, and fast scanning.
-- References: Finance analytics dashboards, AI Agent command centers, Dark SaaS consoles, Operational billing workflows.
-- Visual style: Obsidian Signal color direction, Geist UI typography, Dashboard style.
+- References: Clean Indonesian fintech/SaaS (`lais.web.id`), Finance analytics dashboards, AI Agent command centers.
+- Visual style: Pure White + Deep Cobalt (`#1D4ED8`) color direction, Geist UI typography, Dashboard style.
 
 ## Style System: Dashboard
 Use Dashboard to create operational product interfaces where users monitor metrics, compare trends, manage records, and take quick contextual actions. The style is built around KPI cards, sparklines, chart panels, map/report widgets, side navigation, topbar search, filters, profile controls, and compact status chips. It works best for finance, sales, property, marketing, analytics, admin, CRM, and project dashboards. The result should feel like a real app surface, not a landing page: dense enough to work, calm enough to scan.
@@ -182,24 +181,22 @@ Use Dashboard to create operational product interfaces where users monitor metri
 Use semantic tokens first. Raw values from frontmatter are source values, not permission to scatter hex codes or one-off sizes through implementation.
 
 ### Color
-- Primary action color: `#F97316` (Signal Orange — primary CTAs like "Jalankan Agen" and "Approve & Eksekusi", paired with `#07090F` dark text for AAA contrast).
-- Strong primary (hover): `#EA580C`.
-- AI Agent & Trace accent: `#2557FF` (Electric Cobalt) and `#6085FF` (Periwinkle) for AI steps, tool badges, and active focus states.
-- Live status highlight: `#C8F93D` (Acid Lime) — use sparingly for live SSE / connected dots only.
-- Canvas surface: `#07090F` (Deep Obsidian).
-- Card surface: `#0F1422`.
-- Muted / elevated surface: `#161D30` (inputs, JSON trace blocks, nested surfaces).
-- Primary text: `#F8FAFC`; secondary text: `#94A3B8`.
-- Border: `#1F2942` (hairline 1px borders).
-- Success (`#22C55E`), warning (`#F59E0B`), and danger (`#EF4444`) are semantic states. Pair them with labels, icons, or position; never rely on color alone.
+- Primary action color: `#1D4ED8` (Deep Cobalt — primary CTAs like "Jalankan Agen" and "Approve & Eksekusi", paired with `#FFFFFF` text for **6.7:1 WCAG AA/AAA contrast**).
+- Strong primary (hover): `#1E40AF`.
+- Soft primary tint: `#EFF6FF` (selected pills, active nav items, hover fill, subtle highlight cards; border tint `#BFDBFE`).
+- Canvas & card surface: `#FFFFFF` (Pure White).
+- Muted surface: `#F5F3F0` (Warm Stone — secondary panels, inputs, JSON trace blocks).
+- Primary text: `#1C1917` (Warm Charcoal); secondary text: `#6B645E`.
+- Hairline border: `#ECE8E4`; input / outline border: `#DAD5CF`.
+- Success (`#047857`, soft `#ECFDF5`), warning (`#B45309`, soft `#FFFBEB`), and danger (`#B91C1C`, soft `#FEF2F2`) are strictly semantic states. Pair them with labels or icons; never rely on color alone.
 
 ### Text Selection
-- Use this style-specific `::selection` treatment for Dashboard. It should follow the selected color tokens and stay readable on dark surfaces.
+- Use this style-specific `::selection` treatment for Dashboard. It should follow the selected color tokens and stay readable on light surfaces.
 ```css
-/* Dashboard selection: electric cobalt highlight on dark canvas. */
+/* Dashboard selection: soft cobalt highlight on white canvas. */
 ::selection {
-  background-color: #2557FF;
-  color: #F8FAFC;
+  background-color: #DBEAFE;
+  color: #1E3A8A;
   text-shadow: none;
 }
 ```

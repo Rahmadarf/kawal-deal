@@ -17,11 +17,11 @@ INSERT INTO rate_cards (user_id, service_name, unit, rate_idr, description) VALU
   ('00000000-0000-0000-0000-000000000001', 'Desain UI/UX Sistem Dashboard', 'project', 2500000, 'Wireframe hingga high-fidelity prototype Figma')
 ON CONFLICT DO NOTHING;
 
--- Dummy Clients (100% data fiktif)
-INSERT INTO clients (id, user_id, name, company, email) VALUES
-  ('00000000-0000-0000-0000-000000000101', '00000000-0000-0000-0000-000000000001', 'Budi Santoso', 'Kopi Nusantara (Demo)', 'budi.demo@example.com'),
-  ('00000000-0000-0000-0000-000000000102', '00000000-0000-0000-0000-000000000001', 'Siti Rahma', 'Batik Karya Digital (Demo)', 'siti.demo@example.com')
-ON CONFLICT (id) DO NOTHING;
+-- Dummy Clients (100% data fiktif: Email + Nomor WhatsApp sintetis)
+INSERT INTO clients (id, user_id, name, company, email, phone) VALUES
+  ('00000000-0000-0000-0000-000000000101', '00000000-0000-0000-0000-000000000001', 'Budi Santoso', 'Kopi Nusantara (Demo)', 'budi.demo@example.com', '6281200000001'),
+  ('00000000-0000-0000-0000-000000000102', '00000000-0000-0000-0000-000000000001', 'Siti Rahma', 'Batik Karya Digital (Demo)', 'siti.demo@example.com', '6281200000002')
+ON CONFLICT (id) DO UPDATE SET phone = EXCLUDED.phone;
 
 -- Dummy Projects
 INSERT INTO projects (id, user_id, client_id, title, brief_summary, total_amount, status) VALUES
