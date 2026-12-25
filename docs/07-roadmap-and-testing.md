@@ -48,7 +48,7 @@ Target kunci: **Upload seluruh berkas Preliminary pada 5 Januari 2027 (H-1)** se
 
 | # | Skenario | Hasil yang Diharapkan |
 |---|----------|-----------------------|
-| T1 | Buka URL live di browser Incognito | Dashboard langsung terbuka (Demo Mode), seluruh badge `/api/health` berwarna hijau |
+| T1 | Buka URL live di browser Incognito | Dashboard langsung terbuka (Demo Mode) tanpa error; `GET /api/health` melaporkan database terhubung serta OpenAI, Midtrans, dan Resend siap |
 | T2 | Jalankan preset *Brief Klien → Quotation* | *Live Agent Trace* mengalir real-time: `thought` → `get_rate_cards` → `approval_gate`. Tidak ada email terkirim sebelum disetujui |
 | T3 | Edit nominal di *Approval Inbox* lalu klik **Approve** | PDF Quotation terbentuk, terunggah di Supabase Storage (`pdf_url` bisa dibuka), dan email terkirim via Resend |
 | T4 | Klik **Approve** dua kali dengan cepat | Permintaan kedua ditolak (`409 Conflict`), tidak terjadi duplikasi invoice/email |

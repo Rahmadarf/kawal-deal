@@ -10,7 +10,7 @@
 
 | Bagian / Halaman | Fungsi | Elemen Kunci |
 |------------------|--------|--------------|
-| **Header & Health Bar** | Identitas produk + transparansi status integrasi | Logo KawalDeal, badge status live (`Backend Go`, `Supabase DB`, `OpenAI`, `Midtrans`, `Resend`) |
+| **Sidebar & Header** | Identitas produk + navigasi antarhalaman | Logo KawalDeal, menu (*Command Center*, *Proyek & Termin*, *Invoice & Pembayaran*, *Rate Card & Klien*, *Log Notifikasi*), profil akun. Status integrasi **tidak** ditampilkan di antarmuka; kesiapan integrasi dicek lewat `GET /api/health` (lihat [`08-deployment.md`](08-deployment.md)) |
 | **Cashflow Summary (4 Kartu)** | Gambaran kesehatan keuangan freelancer | *Total Paid*, *Menunggu Bayar*, *Overdue*, *Approval Gate Pending* |
 | **Agent Command Box** | Input instruksi tingkat tinggi untuk AI Agent | 3 tombol *preset prompt* demo (Brief→Quotation, Invoice+Midtrans, Cek Overdue), textarea prompt, tombol **Jalankan Agen** |
 | **Live Agent Trace** | Bukti visual *reasoning* & *tool calling* secara *real-time* | Daftar langkah berurutan (`thought`, `tool_call`, `tool_result`, `approval_gate`) dengan badge warna & blok JSON yang dapat dibaca |
@@ -31,7 +31,7 @@
 
 Sesuai guidebook hal. 18 (durasi wajib **90 detik – 3 menit**, min. 720p, *one-take*):
 
-1. **00:00 – 00:20 (Konteks & Status Sistem):** Tunjukkan dashboard KawalDeal, badge integrasi hijau (Go, Supabase, OpenAI, Midtrans, Resend), dan ringkasan *cashflow* awal.
+1. **00:00 – 00:20 (Konteks & Ringkasan Awal):** Tunjukkan dashboard KawalDeal, menu sidebar, dan ringkasan *cashflow* awal.
 2. **00:20 – 00:55 (Alur 1 — Brief ke Quotation + Approval Gate):** Klik preset *Brief Klien → Quotation* → klik **Jalankan Agen** → sorot *Live Agent Trace* saat agen memanggil `get_rate_cards` lalu berhenti di *Approval Gate* → edit sedikit harga/email → klik **Approve & Eksekusi** → buka PDF Quotation hasil `maroto/v2`.
 3. **00:55 – 01:40 (Alur 2 — Auto-Invoice + Midtrans Sandbox):** Klik preset *Terbitkan Invoice + Payment Link* → agen berhenti di *Approval Gate* → klik **Approve** → klik **Payment Link Midtrans** yang langsung terbuka di tab baru + tunjukkan PDF Invoice & email masuk.
 4. **01:40 – 02:15 (Alur 3 — Overdue Follow-Up):** Klik preset *Cek Invoice Overdue* → agen membaca `INV-2026-003` yang telat 5 hari → menyusun email nada *professional* → berhenti di *Approval Gate* → klik **Approve** → selesai.
