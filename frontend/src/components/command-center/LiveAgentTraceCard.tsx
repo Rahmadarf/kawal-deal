@@ -28,18 +28,35 @@ export function LiveAgentTraceCard({
   );
 
   return (
-    <section className="kd-card-hover rounded-xl border border-[#ECE8E4] bg-white p-5">
+    <section
+      className={cn(
+        "kd-card-hover relative overflow-hidden rounded-xl border bg-white p-5 transition-colors",
+        isStreaming
+          ? "border-[#93C5FD] shadow-[0_0_0_3px_#EFF6FF]"
+          : "border-[#ECE8E4]"
+      )}
+    >
+      {/* Top animated progress bar while AI is working */}
+      {isStreaming && (
+        <div
+          aria-hidden="true"
+          className="absolute inset-x-0 top-0 h-[3px] overflow-hidden bg-[#DBEAFE]"
+        >
+          <div className="kd-shimmer-bar h-full w-2/5 rounded-full bg-[#1D4ED8]" />
+        </div>
+      )}
+
       <div className="flex items-center justify-between gap-2">
         <h2 className="text-base font-semibold text-[#1C1917]">
           Aktivitas agen
         </h2>
         <StatusChip tone="primary" bordered={isStreaming}>
           {isStreaming && <Loader2 className="h-3 w-3 animate-spin" />}
-          {isStreaming ? "Berjalan" : "Langsung"}
+          {isStreaming ? "Agen bekerja..." : "Langsung"}
         </StatusChip>
       </div>
 
-      {/* AI Thinking Shimmer Status Line */}
+      {/* AI Thinking Shimmer Status Banner */}
       <AnimatePresence>
         {isStreaming && (
           <motion.div
@@ -49,8 +66,8 @@ export function LiveAgentTraceCard({
             transition={{ duration: 0.2 }}
             className="overflow-hidden"
           >
-            <div className="mt-3 flex items-center gap-2 rounded-lg bg-[#EFF6FF]/70 px-3 py-2 text-xs font-semibold">
-              <Sparkles className="h-3.5 w-3.5 shrink-0 text-[#1D4ED8]" />
+            <div className="kd-shimmer-surface mt-3 flex items-center gap-2.5 rounded-lg border border-[#BFDBFE] px-3.5 py-2.5 text-[13px] font-semibold">
+              <Sparkles className="h-4 w-4 shrink-0 animate-pulse text-[#1D4ED8]" />
               <span className="kd-shimmer-text">
                 Agen sedang berpikir &amp; mengeksekusi tool secara real-time...
               </span>
@@ -139,6 +156,19 @@ export function LiveAgentTraceCard({
               );
             })}
           </AnimatePresence>
+
+          {/* Live next-step shimmer skeleton while streaming */}
+          {isStreaming && (
+            <li className="relative flex gap-3 pt-1">
+              <span className="relative z-10 mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-[#93C5FD] bg-[#EFF6FF] text-[#1D4ED8]">
+                <Loader2 className="h-3 w-3 animate-spin" />
+              </span>
+              <div className="flex-1 space-y-1.5 pt-1">
+                <div className="kd-shimmer-surface h-3 w-36 rounded-md" />
+                <div className="kd-shimmer-surface h-2.5 w-56 rounded-md" />
+              </div>
+            </li>
+          )}
         </ol>
       )}
 

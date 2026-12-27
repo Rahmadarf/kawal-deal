@@ -18,7 +18,8 @@ import { AGENT_PRESETS } from "@/components/command-center/AgentCommandBox";
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
-      refetchOnWindowFocus: false,
+      refetchOnWindowFocus: true,
+      refetchInterval: 15000,
       retry: 1,
     },
   },

@@ -120,7 +120,7 @@
   box-shadow: 0 4px 16px rgba(28, 25, 23, 0.05);
 }
 
-/* AI Thinking Shimmer (pure CSS with reduced-motion guard) */
+/* AI Thinking Shimmer (high-contrast sweep + bar + skeleton with reduced-motion guard) */
 @keyframes kd-shimmer-sweep {
   0% {
     background-position: 200% 0;
@@ -130,25 +130,55 @@
   }
 }
 
+@keyframes kd-bar-slide {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(260%);
+  }
+}
+
 .kd-shimmer-text {
   background: linear-gradient(
     90deg,
-    #6b645e 0%,
-    #6b645e 38%,
-    #1d4ed8 50%,
-    #6b645e 62%,
-    #6b645e 100%
+    #1e3a8a 0%,
+    #1d4ed8 35%,
+    #93c5fd 50%,
+    #1d4ed8 65%,
+    #1e3a8a 100%
   );
   background-size: 220% 100%;
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
-  animation: kd-shimmer-sweep 2.1s linear infinite;
+  animation: kd-shimmer-sweep 1.5s linear infinite;
+}
+
+.kd-shimmer-surface {
+  background: linear-gradient(
+    90deg,
+    #eff6ff 0%,
+    #dbeafe 45%,
+    #ffffff 50%,
+    #dbeafe 55%,
+    #eff6ff 100%
+  );
+  background-size: 240% 100%;
+  animation: kd-shimmer-sweep 1.6s linear infinite;
+}
+
+.kd-shimmer-bar {
+  animation: kd-bar-slide 1.3s cubic-bezier(0.4, 0, 0.2, 1) infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .kd-shimmer-text {
+  .kd-shimmer-text,
+  .kd-shimmer-surface,
+  .kd-shimmer-bar {
     animation: none;
+  }
+  .kd-shimmer-text {
     background: none;
     color: #1d4ed8;
   }
