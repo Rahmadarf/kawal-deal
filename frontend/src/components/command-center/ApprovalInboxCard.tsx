@@ -501,33 +501,51 @@ function PendingApprovalEditor({
             ]}
           />
 
-          <div className="inline-flex items-center rounded-lg border border-[#ECE8E4] bg-[#F5F3F0] p-0.5 text-xs">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              onClick={() => setEditorMode("edit")}
-              className={cn(
-                "inline-flex items-center gap-1 rounded-md px-2.5 py-1 font-medium transition-colors",
-                editorMode === "edit"
-                  ? "bg-white font-semibold text-[#1C1917] shadow-2xs"
-                  : "text-[#6B645E] hover:text-[#1C1917]"
-              )}
+              onClick={() => {
+                const emailTpl = emailTemplates[0];
+                const waTpl = waTemplates[0];
+                if (emailTpl?.subject) updateField("email_subject", emailTpl.subject);
+                if (emailTpl?.body) updateField("email_body", emailTpl.body);
+                if (waTpl?.body) updateField("whatsapp_message", waTpl.body);
+                toast.success("Template Formal diterapkan ke Email & WhatsApp");
+              }}
+              className="inline-flex items-center gap-1 rounded-lg border border-[#BFDBFE] bg-[#EFF6FF] px-2.5 py-1.5 text-xs font-semibold text-[#1D4ED8] transition-colors hover:bg-[#DBEAFE]"
             >
-              <Pencil className="h-3 w-3" />
-              Edit
+              <Sparkles className="h-3.5 w-3.5" />
+              Rapikan Email &amp; WA
             </button>
-            <button
-              type="button"
-              onClick={() => setEditorMode("preview")}
-              className={cn(
-                "inline-flex items-center gap-1 rounded-md px-2.5 py-1 font-medium transition-colors",
-                editorMode === "preview"
-                  ? "bg-white font-semibold text-[#1D4ED8] shadow-2xs"
-                  : "text-[#6B645E] hover:text-[#1C1917]"
-              )}
-            >
-              <Eye className="h-3 w-3" />
-              Pratinjau
-            </button>
+
+            <div className="inline-flex items-center rounded-lg border border-[#ECE8E4] bg-[#F5F3F0] p-0.5 text-xs">
+              <button
+                type="button"
+                onClick={() => setEditorMode("edit")}
+                className={cn(
+                  "inline-flex items-center gap-1 rounded-md px-2.5 py-1 font-medium transition-colors",
+                  editorMode === "edit"
+                    ? "bg-white font-semibold text-[#1C1917] shadow-2xs"
+                    : "text-[#6B645E] hover:text-[#1C1917]"
+                )}
+              >
+                <Pencil className="h-3 w-3" />
+                Edit
+              </button>
+              <button
+                type="button"
+                onClick={() => setEditorMode("preview")}
+                className={cn(
+                  "inline-flex items-center gap-1 rounded-md px-2.5 py-1 font-medium transition-colors",
+                  editorMode === "preview"
+                    ? "bg-white font-semibold text-[#1D4ED8] shadow-2xs"
+                    : "text-[#6B645E] hover:text-[#1C1917]"
+                )}
+              >
+                <Eye className="h-3 w-3" />
+                Pratinjau
+              </button>
+            </div>
           </div>
         </div>
 

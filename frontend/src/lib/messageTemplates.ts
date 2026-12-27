@@ -65,16 +65,16 @@ export function getEmailTemplates(ctx: TemplateContext): MessageTemplate[] {
       },
       {
         id: "friendly-invoice",
-        label: "Ringkas & Ramah",
+        label: "Ringkas & Sopan",
         subject: `Tagihan ${project} — KawalDeal Studio`,
         body: [
-          `Halo ${client},`,
+          `Yth. ${client},`,
           ``,
-          `Semoga kabarnya baik! Kami sudah menerbitkan invoice untuk proyek ${project} sebesar ${total} dengan jatuh tempo ${due}.`,
+          `Kami menginformasikan bahwa invoice untuk proyek ${project} sebesar ${total} dengan jatuh tempo ${due} telah diterbitkan.`,
           ``,
-          `Dokumen PDF terlampir di email ini, dan tautan pembayaran Midtrans siap digunakan kapan saja. Kabari kami ya jika ada yang perlu dibantu.`,
+          `Dokumen PDF telah terlampir pada email ini dan tautan pembayaran Midtrans siap digunakan. Silakan hubungi kami apabila ada hal yang perlu dikonfirmasi.`,
           ``,
-          `Terima kasih banyak!`,
+          `Terima kasih atas kerja samanya.`,
           `KawalDeal Studio`,
         ].join("\n"),
       },
@@ -127,7 +127,6 @@ export function getEmailTemplates(ctx: TemplateContext): MessageTemplate[] {
     ];
   }
 
-  // Default: Quotation
   return [
     {
       id: "formal-quotation",
@@ -150,18 +149,18 @@ export function getEmailTemplates(ctx: TemplateContext): MessageTemplate[] {
     },
     {
       id: "friendly-quotation",
-      label: "Ringkas & Ramah",
+      label: "Ringkas & Sopan",
       subject: `Proposal & Penawaran ${project}`,
       body: [
-        `Halo ${client},`,
+        `Yth. ${client},`,
         ``,
-        `Senang sekali bisa membantu rencana proyek ${project}! Kami sudah menyiapkan estimasi biaya sebesar ${total}${
-          itemsBlock ? ` dengan skema termin:\n${itemsBlock}` : ""
+        `Terima kasih atas kesempatan diskusi terkait proyek ${project}. Kami telah menyiapkan estimasi biaya sebesar ${total}${
+          itemsBlock ? ` dengan rincian termin:\n${itemsBlock}` : ""
         }.`,
         ``,
-        `Detail lengkapnya sudah kami lampirkan dalam PDF Quotation. Silakan ditinjau dulu ya—kalau ada yang mau didiskusikan atau disesuaikan, kabari saja!`,
+        `Dokumen PDF Quotation telah terlampir pada email ini. Silakan ditinjau terlebih dahulu, dan beri tahu kami apabila ada poin yang ingin disesuaikan.`,
         ``,
-        `Salam hangat,`,
+        `Hormat kami,`,
         `KawalDeal Studio`,
       ].join("\n"),
     },
@@ -169,8 +168,8 @@ export function getEmailTemplates(ctx: TemplateContext): MessageTemplate[] {
 }
 
 export function getWhatsAppTemplates(ctx: TemplateContext): MessageTemplate[] {
-  const client = ctx.clientName || "Kak";
-  const project = ctx.projectTitle || "proyek Anda";
+  const client = ctx.clientName || "Bapak/Ibu";
+  const project = ctx.projectTitle || "Proyek Digital";
   const total = formatIDR(ctx.totalIDR);
   const due = ctx.dueDate ? formatDateID(ctx.dueDate) : "sesuai kesepakatan";
   const itemsBlock = formatItemsLines(ctx.items);
@@ -180,22 +179,34 @@ export function getWhatsAppTemplates(ctx: TemplateContext): MessageTemplate[] {
     return [
       {
         id: "wa-invoice-formal",
-        label: "Formal + Rincian",
+        label: "Formal & Terstruktur",
         body: [
-          `Halo *${client}* 👋`,
+          `*KAWALDEAL STUDIO — INVOICE RESMI*`,
           ``,
-          `Invoice resmi dari *KawalDeal Studio* telah diterbitkan:`,
+          `Yth. *${client}*,`,
+          `Terima kasih atas kerja samanya. Bersama pesan ini kami informasikan bahwa invoice resmi telah diterbitkan dengan rincian:`,
+          ``,
           `• *Proyek:* ${project}`,
-          `• *Nominal:* ${total}`,
+          `• *Total Tagihan:* ${total}`,
           `• *Jatuh Tempo:* ${due}`,
           ``,
-          `Dokumen PDF sudah dikirim ke email Anda, dan tautan pembayaran Midtrans siap digunakan. Terima kasih!`,
+          `Dokumen PDF Invoice telah kami kirimkan ke email Anda. Pembayaran dapat dilakukan langsung melalui tautan Midtrans yang disertakan.`,
+          ``,
+          `Hormat kami,`,
+          `*KawalDeal Studio*`,
         ].join("\n"),
       },
       {
         id: "wa-invoice-short",
         label: "Ringkas & Sopan",
-        body: `Halo ${client}, izin menginfokan bahwa invoice untuk *${project}* sebesar *${total}* (jatuh tempo ${due}) sudah kami kirimkan via email lengkap dengan link bayar Midtrans. Mohon dicek ya, terima kasih! 🙏`,
+        body: [
+          `Yth. *${client}*,`,
+          ``,
+          `Kami menginformasikan bahwa invoice untuk *${project}* sebesar *${total}* (jatuh tempo *${due}*) telah dikirimkan melalui email beserta tautan pembayaran Midtrans.`,
+          ``,
+          `Apabila ada pertanyaan, silakan membalas pesan ini. Terima kasih.`,
+          `— *KawalDeal Studio*`,
+        ].join("\n"),
       },
     ];
   }
@@ -204,28 +215,36 @@ export function getWhatsAppTemplates(ctx: TemplateContext): MessageTemplate[] {
     return [
       {
         id: "wa-overdue-pro",
-        label: "Pengingat Sopan",
+        label: "Sopan & Profesional",
         body: [
-          `Halo *${client}*,`,
+          `*KAWALDEAL STUDIO — PENGINGAT TAGIHAN*`,
           ``,
-          `Izin mengingatkan secara sopan untuk penyelesaian invoice *${invNo}* (${project}) yang telah melewati jatuh tempo.`,
-          ctx.paymentUrl ? `\nLink pembayaran Midtrans:\n${ctx.paymentUrl}` : ``,
+          `Yth. *${client}*,`,
+          `Kami ingin mengingatkan secara sopan bahwa invoice *${invNo}* untuk proyek *${project}* telah melewati tanggal jatuh tempo.`,
+          ctx.paymentUrl ? `\n*Tautan Pembayaran Midtrans:*\n${ctx.paymentUrl}` : ``,
           ``,
-          `Jika sudah melakukan pembayaran, mohon infokan ya agar langsung kami perbarui. Terima kasih! 🙏`,
+          `Apabila pembayaran telah dilakukan, mohon abaikan pesan ini atau kirimkan bukti transfer agar statusnya segera kami perbarui.`,
+          ``,
+          `Terima kasih atas perhatian dan kerja samanya.`,
+          `*KawalDeal Studio*`,
         ]
           .filter(Boolean)
           .join("\n"),
       },
       {
         id: "wa-overdue-firm",
-        label: "Pengingat Tegas",
+        label: "Tegas (Jatuh Tempo)",
         body: [
-          `Halo *${client}*,`,
+          `*KAWALDEAL STUDIO — TINDAK LANJUT INVOICE*`,
           ``,
-          `Menindaklanjuti invoice *${invNo}* yang sudah jatuh tempo, mohon konfirmasi jadwal pembayarannya hari ini agar progres proyek tetap berjalan lancar.`,
-          ctx.paymentUrl ? `\nLink bayar: ${ctx.paymentUrl}` : ``,
+          `Yth. *${client}*,`,
+          `Menindaklanjuti pemberitahuan sebelumnya, kami mencatat invoice *${invNo}* hingga saat ini belum terselesaikan.`,
+          ``,
+          `Mohon konfirmasi jadwal penyelesaian pembayaran dalam 2×24 jam agar tahapan pengerjaan proyek dapat berjalan tanpa penundaan.`,
+          ctx.paymentUrl ? `\n*Tautan Pembayaran:*\n${ctx.paymentUrl}` : ``,
           ``,
           `Terima kasih atas kerja samanya.`,
+          `*KawalDeal Studio*`,
         ]
           .filter(Boolean)
           .join("\n"),
@@ -233,27 +252,37 @@ export function getWhatsAppTemplates(ctx: TemplateContext): MessageTemplate[] {
     ];
   }
 
-  // Default: Quotation
   return [
     {
       id: "wa-quo-formal",
-      label: "Formal + Rincian",
+      label: "Formal & Terstruktur",
       body: [
-        `Halo *${client}* 👋`,
+        `*KAWALDEAL STUDIO — PENAWARAN RESMI*`,
         ``,
-        `Penawaran resmi untuk *${project}* dari *KawalDeal Studio* sudah kami kirimkan ke email Anda (lengkap dengan PDF Quotation).`,
+        `Yth. *${client}*,`,
+        `Terima kasih telah menghubungi KawalDeal Studio. Penawaran resmi untuk *${project}* telah kami kirimkan ke email Anda lengkap dengan dokumen PDF Quotation.`,
         ``,
         itemsBlock
-          ? `*Ringkasan Termin:*\n${itemsBlock}\n*Total:* ${total}`
+          ? `*Rincian Termin Pembayaran:*\n${itemsBlock}\n*Total Estimasi:* ${total}`
           : `*Total Estimasi:* ${total}`,
         ``,
-        `Silakan ditinjau ya, apabila ada yang ingin disesuaikan bisa langsung balas pesan ini. Terima kasih!`,
+        `Silakan ditinjau terlebih dahulu. Apabila rincian sudah sesuai atau ada hal yang perlu didiskusikan, silakan membalas pesan ini.`,
+        ``,
+        `Hormat kami,`,
+        `*KawalDeal Studio*`,
       ].join("\n"),
     },
     {
       id: "wa-quo-short",
-      label: "Ringkas & Ramah",
-      body: `Halo ${client}! Penawaran *${project}* sebesar *${total}* sudah kami kirim ke email lengkap dengan PDF Quotation-nya ya. Kabari kami kalau sudah cocok atau ada yang mau didiskusikan! 🙌`,
+      label: "Ringkas & Sopan",
+      body: [
+        `Yth. *${client}*,`,
+        ``,
+        `Penawaran resmi untuk *${project}* dengan estimasi *${total}* telah kami kirimkan ke email Anda beserta lampiran PDF Quotation.`,
+        ``,
+        `Silakan ditinjau dan kabari kami apabila sudah siap untuk melangkah ke tahap berikutnya. Terima kasih.`,
+        `— *KawalDeal Studio*`,
+      ].join("\n"),
     },
   ];
 }
