@@ -118,9 +118,10 @@ func (h *Handler) DeleteRateCard(c echo.Context) error {
 
 type projectWithDetails struct {
 	models.Project
-	ClientName  string             `json:"client_name"`
-	ClientEmail string             `json:"client_email"`
-	Milestones  []models.Milestone `json:"milestones"`
+	ClientName    string             `json:"client_name"`
+	ClientEmail   string             `json:"client_email"`
+	PaidAmountIDR int64              `json:"paid_amount_idr"`
+	Milestones    []models.Milestone `json:"milestones"`
 }
 
 func (h *Handler) ListProjects(c echo.Context) error {
@@ -141,7 +142,6 @@ func (h *Handler) ListProjects(c echo.Context) error {
 	if err != nil {
 		return c.JSON(http.StatusInternalServerError, map[string]string{"error": err.Error()})
 	}
-	defer rows.Close()
 
 	list := []projectWithDetails{}
 	indexByID := map[string]int{}
@@ -156,6 +156,7 @@ func (h *Handler) ListProjects(c echo.Context) error {
 			list = append(list, p)
 		}
 	}
+	rows.Close()
 
 	if len(list) > 0 {
 		mRows, mErr := h.DB.Query(ctx,
@@ -167,7 +168,6 @@ func (h *Handler) ListProjects(c echo.Context) error {
 			DemoUserID,
 		)
 		if mErr == nil {
-			defer mRows.Close()
 			for mRows.Next() {
 				var m models.Milestone
 				if err := mRows.Scan(&m.ID, &m.ProjectID, &m.Name, &m.Percentage, &m.AmountIDR, &m.DueDate, &m.Status); err == nil {
@@ -175,6 +175,55 @@ func (h *Handler) ListProjects(c echo.Context) error {
 						list[idx].Milestones = append(list[idx].Milestones, m)
 					}
 				}
+			}
+			mRows.Close()
+		}
+
+		// Compute true paid_amount_idr per project from actual paid invoices (oldest project first per client),
+		// consistent with the AI Agent's get_client_billing_status tool.
+		paidByClient := map[string]int64{}
+		iRows, iErr := h.DB.Query(ctx,
+			`SELECT client_id, COALESCE(SUM(amount_idr), 0)
+			 FROM invoices
+			 WHERE user_id = $1 AND status = 'paid'
+			 GROUP BY client_id`,
+			DemoUserID,
+		)
+		if iErr == nil {
+			for iRows.Next() {
+				var cID string
+				var sumPaid int64
+				if err := iRows.Scan(&cID, &sumPaid); err == nil {
+					paidByClient[cID] = sumPaid
+				}
+			}
+			iRows.Close()
+		}
+
+		// list is ordered DESC by created_at; walk in reverse (oldest first) to allocate client payments fairly.
+		for i := len(list) - 1; i >= 0; i-- {
+			var milestonePaid int64
+			for _, m := range list[i].Milestones {
+				if m.Status == "paid" {
+					milestonePaid += m.AmountIDR
+				}
+			}
+
+			rem := paidByClient[list[i].ClientID]
+			var allocated int64
+			if rem > 0 {
+				if list[i].TotalAmount > 0 && rem > list[i].TotalAmount {
+					allocated = list[i].TotalAmount
+				} else {
+					allocated = rem
+				}
+				paidByClient[list[i].ClientID] = rem - allocated
+			}
+
+			if allocated > milestonePaid {
+				list[i].PaidAmountIDR = allocated
+			} else {
+				list[i].PaidAmountIDR = milestonePaid
 			}
 		}
 	}
