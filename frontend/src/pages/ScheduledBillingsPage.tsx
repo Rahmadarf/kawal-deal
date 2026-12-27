@@ -78,6 +78,7 @@ export function ScheduledBillingsPage() {
   const [filter, setFilter] = useState<ScheduleFilter>("all");
   const [searchQuery, setSearchQuery] = useState("");
   const [showForm, setShowForm] = useState(false);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const hasAutoOpenedRef = useRef(false);
 
   // Multi-row batch draft state
@@ -240,6 +241,18 @@ export function ScheduledBillingsPage() {
       toast.info("Jadwal tagihan dihapus");
     },
   });
+
+  const handleDeleteClick = (id: string) => {
+    if (confirmDeleteId === id) {
+      setConfirmDeleteId(null);
+      deleteMutation.mutate(id);
+      return;
+    }
+    setConfirmDeleteId(id);
+    window.setTimeout(() => {
+      setConfirmDeleteId((prev) => (prev === id ? null : prev));
+    }, 3000);
+  };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -976,14 +989,24 @@ export function ScheduledBillingsPage() {
                             <RotateCcw className="h-4 w-4" />
                           </button>
                         )}
-                        <button
-                          type="button"
-                          onClick={() => deleteMutation.mutate(item.id)}
-                          title="Hapus jadwal"
-                          className="inline-flex h-8 w-8 items-center justify-center rounded-md text-[#6B645E] hover:bg-[#FEF2F2] hover:text-[#B91C1C]"
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </button>
+                        {confirmDeleteId === item.id ? (
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteClick(item.id)}
+                            className="inline-flex h-7 items-center rounded-md border border-[#F6CFCF] bg-[#FEF2F2] px-2 text-xs font-semibold text-[#B91C1C] transition-colors hover:bg-[#FEE2E2]"
+                          >
+                            Hapus?
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteClick(item.id)}
+                            title="Hapus jadwal"
+                            className="inline-flex h-8 w-8 items-center justify-center rounded-md text-[#6B645E] hover:bg-[#FEF2F2] hover:text-[#B91C1C]"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </button>
+                        )}
                       </div>
                     </td>
                   </tr>
