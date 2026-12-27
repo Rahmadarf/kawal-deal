@@ -56,8 +56,9 @@ Identitas visual untuk seluruh antarmuka web **KawalDeal** ([`06-ui-ux.md`](06-u
 
 ## 3. Tipografi & CSS Variables (`frontend/src/index.css`)
 
-- **UI & Heading:** `Geist, system-ui, sans-serif` (weight `400, 500, 600, 700`; default heading/label `600`).
-- **Trace, JSON & Nomor Invoice:** `JetBrains Mono` / `ui-monospace` + `font-variant-numeric: tabular-nums` untuk seluruh nominal Rupiah (`Rp2.500.000`).
+- **Display & Heading (`h1`, `h2`, `h3`, KPI):** `Bricolage Grotesque, Plus Jakarta Sans, system-ui, sans-serif` (weight `500, 600, 700`) — memberi identitas visual khas editorial-fintech, tidak generik.
+- **UI & Body:** `Plus Jakarta Sans, system-ui, sans-serif` (weight `400, 500, 600, 700`).
+- **Trace, JSON & Nomor Invoice:** `IBM Plex Mono` / `ui-monospace` + `font-variant-numeric: tabular-nums` untuk seluruh nominal Rupiah (`Rp2.500.000`).
 
 ```css
 @import "tailwindcss";
