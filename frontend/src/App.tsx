@@ -21,6 +21,10 @@ import {
   readOnboardingProfile,
   type OnboardingProfile,
 } from "@/pages/OnboardingPage";
+import {
+  FeatureTourModal,
+  hasSeenFeatureTour,
+} from "@/components/onboarding/FeatureTourModal";
 import { AGENT_PRESETS } from "@/components/command-center/AgentCommandBox";
 
 const queryClient = new QueryClient({
@@ -49,15 +53,22 @@ function readSessionUser(): AuthUser | null {
 function KawalDealWorkspace({
   user,
   onboardingProfile,
+  autoStartTour,
+  onTourConsumed,
   onEditOnboarding,
   onLogout,
 }: {
   user: AuthUser;
   onboardingProfile: OnboardingProfile | null;
+  autoStartTour: boolean;
+  onTourConsumed: () => void;
   onEditOnboarding: () => void;
   onLogout: () => void;
 }) {
   const [activePage, setActivePage] = useState<NavPage>("command-center");
+  const [tourOpen, setTourOpen] = useState(
+    () => autoStartTour || !hasSeenFeatureTour()
+  );
   const [prefilledPrompt, setPrefilledPrompt] = useState<{
     trigger: string;
     prompt: string;
@@ -86,16 +97,18 @@ function KawalDealWorkspace({
   };
 
   return (
-    <AppShell
-      activePage={activePage}
-      onNavigate={setActivePage}
-      pendingApprovalCount={pendingApprovals.length}
-      health={health}
-      healthError={healthError}
-      userName={user.businessName}
-      userEmail={user.email}
-      onLogout={onLogout}
-    >
+    <>
+      <AppShell
+        activePage={activePage}
+        onNavigate={setActivePage}
+        pendingApprovalCount={pendingApprovals.length}
+        health={health}
+        healthError={healthError}
+        userName={user.businessName}
+        userEmail={user.email}
+        onOpenGuide={() => setTourOpen(true)}
+        onLogout={onLogout}
+      >
       <AnimatePresence mode="wait">
         <motion.div
           key={activePage}
@@ -146,6 +159,15 @@ function KawalDealWorkspace({
         </motion.div>
       </AnimatePresence>
     </AppShell>
+
+      <FeatureTourModal
+        open={tourOpen}
+        onClose={() => {
+          setTourOpen(false);
+          onTourConsumed();
+        }}
+      />
+    </>
   );
 }
 
@@ -158,6 +180,7 @@ function RootRouter() {
   );
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [authMode, setAuthMode] = useState<"login" | "register">("login");
+  const [shouldStartTour, setShouldStartTour] = useState(false);
 
   const enterAuthenticated = (nextUser: AuthUser, isNewAccount: boolean) => {
     try {
@@ -219,9 +242,17 @@ function RootRouter() {
         onComplete={(profile) => {
           setOnboardingProfile(profile);
           queryClient.invalidateQueries({ queryKey: ["rate-cards"] });
+          if (!hasSeenFeatureTour()) {
+            setShouldStartTour(true);
+          }
           setScreen("dashboard");
         }}
-        onSkip={() => setScreen("dashboard")}
+        onSkip={() => {
+          if (!hasSeenFeatureTour()) {
+            setShouldStartTour(true);
+          }
+          setScreen("dashboard");
+        }}
       />
     );
   }
@@ -231,6 +262,8 @@ function RootRouter() {
       <KawalDealWorkspace
         user={user}
         onboardingProfile={onboardingProfile}
+        autoStartTour={shouldStartTour}
+        onTourConsumed={() => setShouldStartTour(false)}
         onEditOnboarding={() => setScreen("onboarding")}
         onLogout={handleLogout}
       />
