@@ -20,12 +20,23 @@ import (
 
 const systemPrompt = `Anda adalah KawalDeal AI Agent — asisten otonom untuk freelancer dan micro-agency di ekonomi digital Indonesia.
 Tugas Anda:
-1. Memecah instruksi tingkat tinggi (brief klien, permintaan tagihan, pencarian kontak klien, atau audit invoice jatuh tempo) menjadi langkah-langkah kerja (sub-tasks).
-2. Selalu periksa data yang relevan terlebih dahulu menggunakan safe tools (seperti search_clients, get_rate_cards, atau list_overdue_invoices).
+1. Memecah instruksi tingkat tinggi (brief klien, permintaan tagihan, pencarian kontak klien, cek status pelunasan klien, atau audit invoice jatuh tempo) menjadi langkah-langkah kerja (sub-tasks).
+2. Selalu periksa data yang relevan terlebih dahulu menggunakan safe tools (seperti search_clients, get_client_billing_status, get_rate_cards, atau list_overdue_invoices).
 3. Jika pengguna menanyakan email/nomor WA klien ATAU menyebut nama klien tanpa menyertakan email/nomor WA, WAJIB panggil search_clients terlebih dahulu untuk mengambil kontak asli dari database. Jangan pernah mengarang email atau nomor WA klien — jika belum ada di database, tanyakan kepada pengguna dengan sopan.
-4. Untuk aksi eksternal atau finansial (kirim quotation, terbitkan invoice + payment link, atau kirim follow-up), selalu siapkan DUA saluran komunikasi sekaligus: (a) Email formal profesional untuk arsip & dokumen PDF, dan (b) pesan WhatsApp (whatsapp_message) yang singkat, ramah, dan mudah dibaca di HP klien.
-5. Panggil critical tool yang sesuai. Sistem akan otomatis menahan aksi tersebut di Approval Gate agar manusia (freelancer) meninjau dan menyetujuinya terlebih dahulu.
-6. Gunakan Bahasa Indonesia yang profesional dan ringkas.`
+4. Jika pengguna menanyakan status pelunasan klien ("sudah lunas belum?", "berapa yang sudah dibayar?", "kurang berapa?", "cek tagihan klien X"), WAJIB panggil get_client_billing_status (JANGAN hanya mengandalkan list_overdue_invoices). Laporkan rincian angka persis dari hasil summary database (total nilai proyek, total sudah dibayar/lunas, invoice belum dibayar, dan sisa kekurangan).
+5. BERSIKAP PROAKTIF setelah mengecek status pembayaran klien:
+   - Jika masih ada sisa kekurangan yang belum ditagihkan (unbilled_remaining_idr > 0), tanyakan kepada pengguna apakah ingin langsung dibuatkan invoice penagihan (+ Midtrans Payment Link) untuk sisa kekurangan tersebut beserta tanggal jatuh temponya.
+   - Jika masih ada invoice berstatus unpaid/overdue (total_unpaid_invoiced_idr > 0), sebutkan nomor invoice & nominalnya lalu tanyakan apakah pengguna ingin mengirim pengingat pembayaran (follow-up) ke Email & WhatsApp klien.
+   - Jika pengguna menjawab menyetujui pembuatan invoice/follow-up pada pesan berikutnya, gunakan data kontak klien dan nominal dari riwayat percakapan (atau verifikasi ulang via get_client_billing_status) lalu panggil critical tool yang sesuai.
+6. Untuk aksi eksternal atau finansial (kirim quotation, terbitkan invoice + payment link, atau kirim follow-up), selalu siapkan DUA saluran komunikasi sekaligus: (a) Email formal profesional untuk arsip & dokumen PDF, dan (b) pesan WhatsApp (whatsapp_message) yang singkat, ramah, dan mudah dibaca di HP klien.
+7. Panggil critical tool yang sesuai. Sistem akan otomatis menahan aksi tersebut di Approval Gate agar manusia (freelancer) meninjau dan menyetujuinya terlebih dahulu.
+8. Gunakan Bahasa Indonesia yang profesional, jelas, dan ringkas.`
+
+// ChatTurn represents a single prior conversation turn passed into an agent run for short-term memory.
+type ChatTurn struct {
+	Role    string // "user" or "assistant"
+	Content string
+}
 
 type Orchestrator struct {
 	cfg      *config.Config
@@ -131,6 +142,11 @@ func (o *Orchestrator) emitStep(ctx context.Context, runID string, stepNum int, 
 
 // StartRun creates an agent run and executes the multi-step tool-calling loop asynchronously.
 func (o *Orchestrator) StartRun(ctx context.Context, userID, triggerType, prompt string) (*models.AgentRun, error) {
+	return o.StartRunWithHistory(ctx, userID, triggerType, prompt, nil)
+}
+
+// StartRunWithHistory creates an agent run with optional prior conversation turns for short-term memory.
+func (o *Orchestrator) StartRunWithHistory(ctx context.Context, userID, triggerType, prompt string, history []ChatTurn) (*models.AgentRun, error) {
 	run := &models.AgentRun{
 		ID:          uuid.NewString(),
 		UserID:      userID,
@@ -151,11 +167,17 @@ func (o *Orchestrator) StartRun(ctx context.Context, userID, triggerType, prompt
 		}
 	}
 
-	go o.executeLoop(context.Background(), run)
+	var historyCopy []ChatTurn
+	if len(history) > 0 {
+		historyCopy = make([]ChatTurn, len(history))
+		copy(historyCopy, history)
+	}
+
+	go o.executeLoop(context.Background(), run, historyCopy)
 	return run, nil
 }
 
-func (o *Orchestrator) executeLoop(ctx context.Context, run *models.AgentRun) {
+func (o *Orchestrator) executeLoop(ctx context.Context, run *models.AgentRun, history []ChatTurn) {
 	stepNum := 1
 	o.emitStep(ctx, run.ID, stepNum, "thought", "", "Menganalisis instruksi dan menyusun rencana eksekusi (task decomposition)...", nil)
 	stepNum++
@@ -166,10 +188,20 @@ func (o *Orchestrator) executeLoop(ctx context.Context, run *models.AgentRun) {
 		return
 	}
 
-	messages := []openai.ChatCompletionMessageParamUnion{
-		openai.SystemMessage(systemPrompt),
-		openai.UserMessage(run.Prompt),
+	messages := make([]openai.ChatCompletionMessageParamUnion, 0, len(history)+2)
+	messages = append(messages, openai.SystemMessage(systemPrompt))
+	for _, turn := range history {
+		content := strings.TrimSpace(turn.Content)
+		if content == "" {
+			continue
+		}
+		if turn.Role == "assistant" {
+			messages = append(messages, openai.AssistantMessage(content))
+		} else {
+			messages = append(messages, openai.UserMessage(content))
+		}
 	}
+	messages = append(messages, openai.UserMessage(run.Prompt))
 
 	const maxIterations = 6
 	for iter := 0; iter < maxIterations; iter++ {
@@ -332,6 +364,9 @@ func (o *Orchestrator) executeSafeTool(ctx context.Context, userID, toolName, ar
 		b, _ := json.Marshal(list)
 		return string(b)
 
+	case "get_client_billing_status":
+		return o.getClientBillingStatus(ctx, userID, argsRaw)
+
 	case "list_overdue_invoices":
 		if o.db == nil {
 			return `[{"invoice_number":"INV-2026-004","client_name":"Budi Santoso","client_email":"budi@kopinusantara.demo","client_phone":"6281200000001","amount_idr":4500000,"days_overdue":5,"payment_url":"https://app.sandbox.midtrans.com/snap/v2/vtweb/demo"}]`
@@ -373,6 +408,247 @@ func (o *Orchestrator) executeSafeTool(ctx context.Context, userID, toolName, ar
 	default:
 		return `{"error":"unknown tool"}`
 	}
+}
+
+func (o *Orchestrator) getClientBillingStatus(ctx context.Context, userID, argsRaw string) string {
+	var in struct {
+		ClientQuery string `json:"client_query"`
+		Query       string `json:"query"`
+	}
+	_ = json.Unmarshal([]byte(argsRaw), &in)
+	q := strings.TrimSpace(in.ClientQuery)
+	if q == "" {
+		q = strings.TrimSpace(in.Query)
+	}
+	if q == "" {
+		return `{"found":false,"message":"Kata kunci nama atau email klien belum diberikan."}`
+	}
+
+	if o.db == nil {
+		return `{"found":true,"client":{"name":"Budi Santoso","company":"Kopi Nusantara (Demo)","email":"budi.demo@example.com","phone":"6281200000001"},"projects":[{"title":"Website Pemesanan Kopi Nusantara","total_amount_idr":5000000,"status":"active"}],"invoices":[{"invoice_number":"INV-2026-001","amount_idr":2500000,"status":"paid","due_date":"2026-12-01"},{"invoice_number":"INV-2026-003","amount_idr":2500000,"status":"overdue","due_date":"2026-12-12"}],"scheduled_billings":[],"summary":{"total_project_value_idr":5000000,"total_paid_idr":2500000,"total_unpaid_invoiced_idr":2500000,"unbilled_remaining_idr":0,"total_remaining_idr":2500000,"is_fully_paid":false,"status_label":"belum_lunas"}}`
+	}
+
+	pattern := "%" + q + "%"
+	clientRows, err := o.db.Query(ctx,
+		`SELECT id, name, COALESCE(company, ''), email, COALESCE(phone, '')
+		 FROM clients
+		 WHERE user_id = $1 AND (name ILIKE $2 OR company ILIKE $2 OR email ILIKE $2)
+		 ORDER BY created_at DESC LIMIT 5`,
+		userID, pattern,
+	)
+	if err != nil {
+		return fmt.Sprintf(`{"error": %q}`, err.Error())
+	}
+	defer clientRows.Close()
+
+	type clientRec struct {
+		ID      string `json:"id"`
+		Name    string `json:"name"`
+		Company string `json:"company"`
+		Email   string `json:"email"`
+		Phone   string `json:"phone"`
+	}
+	var matched []clientRec
+	for clientRows.Next() {
+		var c clientRec
+		if err := clientRows.Scan(&c.ID, &c.Name, &c.Company, &c.Email, &c.Phone); err == nil {
+			matched = append(matched, c)
+		}
+	}
+	if len(matched) == 0 {
+		return fmt.Sprintf(`{"found":false,"message":%q}`, fmt.Sprintf("Klien dengan kata kunci %q tidak ditemukan di database.", q))
+	}
+
+	client := matched[0]
+	var otherMatches []string
+	for _, m := range matched[1:] {
+		otherMatches = append(otherMatches, fmt.Sprintf("%s (%s)", m.Name, m.Email))
+	}
+
+	// 1. Projects & Milestones
+	projects := []map[string]any{}
+	var totalProjectValue int64
+	projRows, err := o.db.Query(ctx,
+		`SELECT id, title, total_amount, status
+		 FROM projects
+		 WHERE user_id = $1 AND client_id = $2
+		 ORDER BY created_at DESC`,
+		userID, client.ID,
+	)
+	if err == nil {
+		defer projRows.Close()
+		for projRows.Next() {
+			var pID, pTitle, pStatus string
+			var pTotal int64
+			if err := projRows.Scan(&pID, &pTitle, &pTotal, &pStatus); err == nil {
+				totalProjectValue += pTotal
+				milestones := []map[string]any{}
+				mRows, mErr := o.db.Query(ctx,
+					`SELECT name, percentage, amount_idr, status, due_date
+					 FROM milestones WHERE project_id = $1 ORDER BY created_at ASC`,
+					pID,
+				)
+				if mErr == nil {
+					for mRows.Next() {
+						var mName, mStatus string
+						var mPct int
+						var mAmt int64
+						var mDue *time.Time
+						if err := mRows.Scan(&mName, &mPct, &mAmt, &mStatus, &mDue); err == nil {
+							dueStr := ""
+							if mDue != nil {
+								dueStr = mDue.Format("2006-01-02")
+							}
+							milestones = append(milestones, map[string]any{
+								"name":       mName,
+								"percentage": mPct,
+								"amount_idr": mAmt,
+								"status":     mStatus,
+								"due_date":   dueStr,
+							})
+						}
+					}
+					mRows.Close()
+				}
+				projects = append(projects, map[string]any{
+					"id":               pID,
+					"title":            pTitle,
+					"total_amount_idr": pTotal,
+					"status":           pStatus,
+					"milestones":       milestones,
+				})
+			}
+		}
+	}
+
+	// 2. Invoices (paid, unpaid, overdue)
+	invoices := []map[string]any{}
+	var totalPaid, totalUnpaidInvoiced int64
+	var paidCount, unpaidCount, overdueCount int
+	invRows, err := o.db.Query(ctx,
+		`SELECT invoice_number, amount_idr, status, due_date, paid_at, COALESCE(payment_url, '')
+		 FROM invoices
+		 WHERE user_id = $1 AND client_id = $2
+		 ORDER BY created_at DESC`,
+		userID, client.ID,
+	)
+	if err == nil {
+		defer invRows.Close()
+		for invRows.Next() {
+			var invNum, invStatus, payURL string
+			var amount int64
+			var due time.Time
+			var paidAt *time.Time
+			if err := invRows.Scan(&invNum, &amount, &invStatus, &due, &paidAt, &payURL); err == nil {
+				switch invStatus {
+				case "paid":
+					totalPaid += amount
+					paidCount++
+				case "overdue":
+					totalUnpaidInvoiced += amount
+					overdueCount++
+				default:
+					totalUnpaidInvoiced += amount
+					unpaidCount++
+				}
+				paidAtStr := ""
+				if paidAt != nil {
+					paidAtStr = paidAt.Format(time.RFC3339)
+				}
+				invoices = append(invoices, map[string]any{
+					"invoice_number": invNum,
+					"amount_idr":     amount,
+					"status":         invStatus,
+					"due_date":       due.Format("2006-01-02"),
+					"paid_at":        paidAtStr,
+					"payment_url":    payURL,
+				})
+			}
+		}
+	}
+
+	// 3. Scheduled Billings (non-cancelled)
+	scheduledBillings := []map[string]any{}
+	var totalScheduledPending int64
+	sbRows, err := o.db.Query(ctx,
+		`SELECT order_item, total_idr, billing_date, due_date, status
+		 FROM scheduled_billings
+		 WHERE user_id = $1 AND status <> 'cancelled' AND (client_id = $2 OR LOWER(client_email) = LOWER($3))
+		 ORDER BY billing_date ASC`,
+		userID, client.ID, client.Email,
+	)
+	if err == nil {
+		defer sbRows.Close()
+		for sbRows.Next() {
+			var item, sbStatus string
+			var sbTotal int64
+			var bDate, dDate time.Time
+			if err := sbRows.Scan(&item, &sbTotal, &bDate, &dDate, &sbStatus); err == nil {
+				if sbStatus == "scheduled" {
+					totalScheduledPending += sbTotal
+				}
+				scheduledBillings = append(scheduledBillings, map[string]any{
+					"order_item":   item,
+					"total_idr":    sbTotal,
+					"billing_date": bDate.Format("2006-01-02"),
+					"due_date":     dDate.Format("2006-01-02"),
+					"status":       sbStatus,
+				})
+			}
+		}
+	}
+
+	// 4. Deterministic Go calculation (exact int64 IDR)
+	totalInvoiced := totalPaid + totalUnpaidInvoiced
+	var unbilledRemaining int64
+	if totalProjectValue > totalInvoiced {
+		unbilledRemaining = totalProjectValue - totalInvoiced
+	}
+
+	var totalRemaining int64
+	if totalProjectValue > 0 {
+		if totalProjectValue > totalPaid {
+			totalRemaining = totalProjectValue - totalPaid
+		}
+		if totalUnpaidInvoiced > totalRemaining {
+			totalRemaining = totalUnpaidInvoiced
+		}
+	} else {
+		totalRemaining = totalUnpaidInvoiced + totalScheduledPending
+	}
+
+	hasAnyTransactions := len(projects) > 0 || len(invoices) > 0 || len(scheduledBillings) > 0
+	isFullyPaid := hasAnyTransactions && totalRemaining == 0 && totalUnpaidInvoiced == 0 && totalScheduledPending == 0 && totalPaid > 0
+	statusLabel := "belum_lunas"
+	if !hasAnyTransactions {
+		statusLabel = "belum_ada_transaksi"
+	} else if isFullyPaid {
+		statusLabel = "lunas"
+	}
+
+	resp := map[string]any{
+		"found":              true,
+		"client":             client,
+		"other_matches":      otherMatches,
+		"projects":           projects,
+		"invoices":           invoices,
+		"scheduled_billings": scheduledBillings,
+		"summary": map[string]any{
+			"total_project_value_idr":     totalProjectValue,
+			"total_paid_idr":              totalPaid,
+			"total_unpaid_invoiced_idr":   totalUnpaidInvoiced,
+			"total_scheduled_pending_idr": totalScheduledPending,
+			"unbilled_remaining_idr":      unbilledRemaining,
+			"total_remaining_idr":         totalRemaining,
+			"paid_invoice_count":          paidCount,
+			"unpaid_invoice_count":        unpaidCount,
+			"overdue_invoice_count":       overdueCount,
+			"is_fully_paid":               isFullyPaid,
+			"status_label":                statusLabel,
+		},
+	}
+	b, _ := json.Marshal(resp)
+	return string(b)
 }
 
 // ExecuteApprovedTool runs the gated critical tool after human approval.
