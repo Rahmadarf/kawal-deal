@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { motion } from "framer-motion";
-import { Mail, MessageSquare } from "lucide-react";
+import { Mail, MessageSquare, Search } from "lucide-react";
 import { api, type NotificationLog } from "@/lib/api";
 import { cn, formatDateTimeWIB } from "@/lib/utils";
 import {
@@ -13,9 +13,10 @@ import {
 type ChannelFilter = "all" | "email" | "whatsapp";
 type StatusFilter = "all" | "sent" | "failed";
 
-export function NotificationsPage({ searchQuery }: { searchQuery: string }) {
+export function NotificationsPage() {
   const [channelFilter, setChannelFilter] = useState<ChannelFilter>("all");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
+  const [searchQuery, setSearchQuery] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
   const { data: logs = [], isLoading } = useQuery({
@@ -72,26 +73,40 @@ export function NotificationsPage({ searchQuery }: { searchQuery: string }) {
         )}
       </div>
 
-      {/* Dual Filter Bar */}
-      <div className="flex flex-wrap items-center gap-3">
-        <SegmentedTabs
-          value={channelFilter}
-          onChange={setChannelFilter}
-          options={[
-            { value: "all", label: "Semua", count: logs.length },
-            { value: "email", label: "Email", count: emailCount },
-            { value: "whatsapp", label: "WhatsApp", count: waCount },
-          ]}
-        />
-        <SegmentedTabs
-          value={statusFilter}
-          onChange={setStatusFilter}
-          options={[
-            { value: "all", label: "Semua status" },
-            { value: "sent", label: "Terkirim" },
-            { value: "failed", label: "Gagal" },
-          ]}
-        />
+      {/* Dual Filter Bar & Local Search */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-3">
+          <SegmentedTabs
+            value={channelFilter}
+            onChange={setChannelFilter}
+            options={[
+              { value: "all", label: "Semua", count: logs.length },
+              { value: "email", label: "Email", count: emailCount },
+              { value: "whatsapp", label: "WhatsApp", count: waCount },
+            ]}
+          />
+          <SegmentedTabs
+            value={statusFilter}
+            onChange={setStatusFilter}
+            options={[
+              { value: "all", label: "Semua status" },
+              { value: "sent", label: "Terkirim" },
+              { value: "failed", label: "Gagal" },
+            ]}
+          />
+        </div>
+
+        <label className="relative w-full sm:w-[260px]">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6B645E]" />
+          <input
+            type="search"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Cari penerima atau isi pesan"
+            aria-label="Cari notifikasi"
+            className="kd-input h-[38px] w-full pl-9 pr-3 text-[13px] placeholder:text-[#6B645E]"
+          />
+        </label>
       </div>
 
       {isLoading ? (

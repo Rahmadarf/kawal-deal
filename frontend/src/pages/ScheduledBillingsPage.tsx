@@ -10,6 +10,7 @@ import {
   MessageSquare,
   Plus,
   RotateCcw,
+  Search,
   ShieldCheck,
   Trash2,
 } from "lucide-react";
@@ -71,13 +72,10 @@ function createEmptyDraft(): ScheduleDraftRow {
   };
 }
 
-export function ScheduledBillingsPage({
-  searchQuery,
-}: {
-  searchQuery: string;
-}) {
+export function ScheduledBillingsPage() {
   const queryClient = useQueryClient();
   const [filter, setFilter] = useState<ScheduleFilter>("all");
+  const [searchQuery, setSearchQuery] = useState("");
   const [showForm, setShowForm] = useState(true);
 
   // Multi-row batch draft state
@@ -447,15 +445,17 @@ export function ScheduledBillingsPage({
                         </div>
 
                         <div className="flex items-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => duplicateRow(row)}
-                            title="Duplikasi pesanan & tanggal untuk klien lain"
-                            className="inline-flex items-center gap-1 rounded-md border border-[#DAD5CF] bg-white px-2 py-1 text-xs font-medium text-[#1C1917] transition-colors hover:bg-[#EFF6FF] hover:text-[#1D4ED8]"
-                          >
-                            <CopyPlus className="h-3.5 w-3.5" />
-                            Duplikasi pesanan
-                          </button>
+                          {row.orderItem.trim().length > 0 && (
+                            <button
+                              type="button"
+                              onClick={() => duplicateRow(row)}
+                              title="Duplikasi pesanan & tanggal untuk klien lain"
+                              className="inline-flex items-center gap-1 rounded-md border border-[#DAD5CF] bg-white px-2 py-1 text-xs font-medium text-[#1C1917] transition-colors hover:bg-[#EFF6FF] hover:text-[#1D4ED8]"
+                            >
+                              <CopyPlus className="h-3.5 w-3.5" />
+                              Duplikasi pesanan
+                            </button>
+                          )}
 
                           {drafts.length > 1 && (
                             <button
@@ -789,34 +789,48 @@ export function ScheduledBillingsPage({
         )}
       </AnimatePresence>
 
-      {/* Filter Tabs */}
-      <SegmentedTabs
-        value={filter}
-        onChange={setFilter}
-        options={[
-          { value: "all", label: "Semua", count: schedules.length },
-          {
-            value: "scheduled",
-            label: "Terjadwal",
-            count: schedules.filter((s) => s.status === "scheduled").length,
-          },
-          {
-            value: "sent",
-            label: "Terkirim",
-            count: schedules.filter((s) => s.status === "sent").length,
-          },
-          {
-            value: "paid",
-            label: "Lunas",
-            count: schedules.filter((s) => s.status === "paid").length,
-          },
-          {
-            value: "cancelled",
-            label: "Dibatalkan",
-            count: schedules.filter((s) => s.status === "cancelled").length,
-          },
-        ]}
-      />
+      {/* Filter Tabs & Local Search */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <SegmentedTabs
+          value={filter}
+          onChange={setFilter}
+          options={[
+            { value: "all", label: "Semua", count: schedules.length },
+            {
+              value: "scheduled",
+              label: "Terjadwal",
+              count: schedules.filter((s) => s.status === "scheduled").length,
+            },
+            {
+              value: "sent",
+              label: "Terkirim",
+              count: schedules.filter((s) => s.status === "sent").length,
+            },
+            {
+              value: "paid",
+              label: "Lunas",
+              count: schedules.filter((s) => s.status === "paid").length,
+            },
+            {
+              value: "cancelled",
+              label: "Dibatalkan",
+              count: schedules.filter((s) => s.status === "cancelled").length,
+            },
+          ]}
+        />
+
+        <label className="relative w-full sm:w-[280px]">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6B645E]" />
+          <input
+            type="search"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Cari klien atau pesanan"
+            aria-label="Cari klien atau pesanan"
+            className="kd-input h-[38px] w-full pl-9 pr-3 text-[13px] placeholder:text-[#6B645E]"
+          />
+        </label>
+      </div>
 
       {/* Scheduled Billings Table */}
       {isLoading ? (

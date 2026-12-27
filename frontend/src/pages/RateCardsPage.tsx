@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AnimatePresence, motion } from "framer-motion";
 import { toast } from "sonner";
-import { Plus, Trash2 } from "lucide-react";
+import { Plus, Search, Trash2 } from "lucide-react";
 import { api } from "@/lib/api";
 import {
   cn,
@@ -26,9 +26,10 @@ const UNIT_OPTIONS = [
   { value: "jam", label: "per jam" },
 ];
 
-export function RateCardsPage({ searchQuery }: { searchQuery: string }) {
+export function RateCardsPage() {
   const queryClient = useQueryClient();
   const [tab, setTab] = useState<TabKey>("rate-cards");
+  const [searchQuery, setSearchQuery] = useState("");
   const [showAddForm, setShowAddForm] = useState(false);
 
   const [serviceName, setServiceName] = useState("");
@@ -196,14 +197,30 @@ export function RateCardsPage({ searchQuery }: { searchQuery: string }) {
         )}
       </div>
 
-      <SegmentedTabs
-        value={tab}
-        onChange={setTab}
-        options={[
-          { value: "rate-cards", label: "Rate card", count: rateCards.length },
-          { value: "clients", label: "Klien", count: clients.length },
-        ]}
-      />
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <SegmentedTabs
+          value={tab}
+          onChange={setTab}
+          options={[
+            { value: "rate-cards", label: "Rate card", count: rateCards.length },
+            { value: "clients", label: "Klien", count: clients.length },
+          ]}
+        />
+
+        <label className="relative w-full sm:w-[280px]">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6B645E]" />
+          <input
+            type="search"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder={
+              tab === "rate-cards" ? "Cari layanan atau deskripsi" : "Cari nama atau email klien"
+            }
+            aria-label="Cari rate card atau klien"
+            className="kd-input h-[38px] w-full pl-9 pr-3 text-[13px] placeholder:text-[#6B645E]"
+          />
+        </label>
+      </div>
 
       {/* Inline Add Service Form */}
       <AnimatePresence>

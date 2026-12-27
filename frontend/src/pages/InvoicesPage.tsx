@@ -23,13 +23,11 @@ type InvoiceFilter = "all" | "unpaid" | "overdue" | "paid";
 const PAGE_SIZE = 10;
 
 interface InvoicesPageProps {
-  globalSearch: string;
   onIssueInvoice: () => void;
   onRemindOverdue: (invoice: Invoice) => void;
 }
 
 export function InvoicesPage({
-  globalSearch,
   onIssueInvoice,
   onRemindOverdue,
 }: InvoicesPageProps) {
@@ -43,7 +41,7 @@ export function InvoicesPage({
     queryFn: () => api.listInvoices(),
   });
 
-  const combinedSearch = (localSearch || globalSearch).trim().toLowerCase();
+  const combinedSearch = localSearch.trim().toLowerCase();
 
   const kpi = useMemo(() => {
     const paid = invoices.filter((i) => i.status === "paid");

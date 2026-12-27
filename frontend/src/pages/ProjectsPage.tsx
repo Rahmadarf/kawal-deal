@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { motion } from "framer-motion";
-import { Plus } from "lucide-react";
+import { Plus, Search } from "lucide-react";
 import { api, type ProjectWithDetails } from "@/lib/api";
 import {
   formatDateID,
@@ -19,15 +19,12 @@ import {
 type ProjectFilter = "all" | "draft" | "active" | "completed";
 
 interface ProjectsPageProps {
-  searchQuery: string;
   onStartNewBrief: () => void;
 }
 
-export function ProjectsPage({
-  searchQuery,
-  onStartNewBrief,
-}: ProjectsPageProps) {
+export function ProjectsPage({ onStartNewBrief }: ProjectsPageProps) {
   const [filter, setFilter] = useState<ProjectFilter>("all");
+  const [searchQuery, setSearchQuery] = useState("");
   const { data: projects = [], isLoading } = useQuery({
     queryKey: ["projects"],
     queryFn: api.listProjects,
@@ -78,16 +75,30 @@ export function ProjectsPage({
         </Button>
       </div>
 
-      <SegmentedTabs
-        value={filter}
-        onChange={setFilter}
-        options={[
-          { value: "all", label: "Semua", count: counts.all },
-          { value: "draft", label: "Draft", count: counts.draft },
-          { value: "active", label: "Aktif", count: counts.active },
-          { value: "completed", label: "Selesai", count: counts.completed },
-        ]}
-      />
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <SegmentedTabs
+          value={filter}
+          onChange={setFilter}
+          options={[
+            { value: "all", label: "Semua", count: counts.all },
+            { value: "draft", label: "Draft", count: counts.draft },
+            { value: "active", label: "Aktif", count: counts.active },
+            { value: "completed", label: "Selesai", count: counts.completed },
+          ]}
+        />
+
+        <label className="relative w-full sm:w-[280px]">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6B645E]" />
+          <input
+            type="search"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Cari proyek atau klien"
+            aria-label="Cari proyek atau klien"
+            className="kd-input h-[38px] w-full pl-9 pr-3 text-[13px] placeholder:text-[#6B645E]"
+          />
+        </label>
+      </div>
 
       {isLoading ? (
         <div className="rounded-xl border border-[#ECE8E4] bg-white p-6 text-center text-[13px] text-[#6B645E]">
