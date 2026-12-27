@@ -440,9 +440,10 @@ export function ScheduledBillingsPage() {
                       {/* Row Header */}
                       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                         <div className="flex items-center gap-2">
-                          <span className="inline-flex h-6 items-center rounded-full bg-[#EFF6FF] px-2.5 text-xs font-semibold text-[#1D4ED8]">
+                          <span className="font-mono-code text-xs font-semibold uppercase tracking-wide text-[#1D4ED8]">
                             Klien #{idx + 1}
                           </span>
+                          <span className="text-[#DAD5CF]">•</span>
                           <span className="font-display text-sm font-semibold text-[#1C1917] tabular-nums">
                             {formatIDR(rowSubtotal)}
                           </span>
@@ -493,7 +494,7 @@ export function ScheduledBillingsPage() {
                                       clientPhone: c.phone,
                                     })
                                   }
-                                  className="rounded-full border border-[#DAD5CF] bg-[#F5F3F0] px-2 py-0.5 font-medium text-[#1C1917] transition-colors hover:border-[#BFDBFE] hover:bg-[#EFF6FF] hover:text-[#1D4ED8]"
+                                  className="rounded-md border border-[#DAD5CF] bg-[#F5F3F0] px-2 py-0.5 font-medium text-[#1C1917] transition-colors hover:border-[#BFDBFE] hover:bg-[#EFF6FF] hover:text-[#1D4ED8]"
                                 >
                                   {c.name}
                                 </button>
@@ -516,7 +517,7 @@ export function ScheduledBillingsPage() {
                                       unitPriceIDR: rc.rate_idr,
                                     })
                                   }
-                                  className="rounded-full border border-[#BFDBFE] bg-[#EFF6FF] px-2 py-0.5 font-medium text-[#1D4ED8] transition-colors hover:bg-[#DBEAFE]"
+                                  className="rounded-md border border-[#BFDBFE] bg-[#EFF6FF] px-2 py-0.5 font-medium text-[#1D4ED8] transition-colors hover:bg-[#DBEAFE]"
                                 >
                                   {rc.service_name}
                                 </button>

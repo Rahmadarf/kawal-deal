@@ -42,7 +42,6 @@ export type ChipTone = "success" | "warning" | "danger" | "primary" | "neutral";
 export function StatusChip({
   children,
   tone = "neutral",
-  bordered = false,
   className,
 }: {
   children: ReactNode;
@@ -53,20 +52,26 @@ export function StatusChip({
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap",
-        tone === "success" && "bg-[#ECFDF5] text-[#047857]",
-        tone === "success" && bordered && "border border-[#BFE8D6]",
-        tone === "warning" && "bg-[#FFFBEB] text-[#B45309]",
-        tone === "warning" && bordered && "border border-[#F3DFAE]",
-        tone === "danger" && "bg-[#FEF2F2] text-[#B91C1C]",
-        tone === "danger" && bordered && "border border-[#F6CFCF]",
-        tone === "primary" && "bg-[#EFF6FF] text-[#1D4ED8]",
-        tone === "primary" && bordered && "border border-[#BFDBFE]",
-        tone === "neutral" && "bg-[#F5F3F0] text-[#6B645E]",
-        tone === "neutral" && bordered && "border border-[#ECE8E4]",
+        "inline-flex items-center gap-1.5 text-xs font-semibold whitespace-nowrap",
+        tone === "success" && "text-[#047857]",
+        tone === "warning" && "text-[#B45309]",
+        tone === "danger" && "text-[#B91C1C]",
+        tone === "primary" && "text-[#1D4ED8]",
+        tone === "neutral" && "text-[#6B645E]",
         className
       )}
     >
+      <span
+        aria-hidden="true"
+        className={cn(
+          "h-1.5 w-1.5 shrink-0 rounded-xs",
+          tone === "success" && "bg-[#047857]",
+          tone === "warning" && "bg-[#B45309]",
+          tone === "danger" && "bg-[#B91C1C]",
+          tone === "primary" && "bg-[#1D4ED8]",
+          tone === "neutral" && "bg-[#9CA3AF]"
+        )}
+      />
       {children}
     </span>
   );
