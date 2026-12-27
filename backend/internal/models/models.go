@@ -134,3 +134,24 @@ type NotificationLog struct {
 	ErrorMessage      string    `json:"error_message,omitempty"`
 	CreatedAt         time.Time `json:"created_at"`
 }
+
+type ScheduledBilling struct {
+	ID           string    `json:"id"`
+	UserID       string    `json:"user_id,omitempty"`
+	ClientID     *string   `json:"client_id,omitempty"`
+	ClientName   string    `json:"client_name"`
+	ClientEmail  string    `json:"client_email"`
+	ClientPhone  string    `json:"client_phone"`
+	OrderItem    string    `json:"order_item"`
+	Quantity     int       `json:"quantity"`
+	UnitPriceIDR int64     `json:"unit_price_idr"`
+	TotalIDR     int64     `json:"total_idr"`
+	BillingDate  string    `json:"billing_date"` // YYYY-MM-DD
+	DueDate      string    `json:"due_date"`     // YYYY-MM-DD
+	AutoWAOnPaid bool      `json:"auto_wa_on_paid"`
+	PreApproved  bool      `json:"pre_approved"`
+	Notes        string    `json:"notes,omitempty"`
+	Status       string    `json:"status"` // scheduled, sent, paid, cancelled
+	InvoiceID    *string   `json:"invoice_id,omitempty"`
+	CreatedAt    time.Time `json:"created_at"`
+}

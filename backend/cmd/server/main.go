@@ -14,6 +14,7 @@ import (
 	"kawaldeal-backend/internal/config"
 	"kawaldeal-backend/internal/database"
 	"kawaldeal-backend/internal/handlers"
+	"kawaldeal-backend/internal/scheduler"
 	"kawaldeal-backend/internal/services"
 )
 
@@ -45,7 +46,10 @@ func main() {
 	tgRunner := bot.NewTelegramRunner(telegramSvc, db, orch)
 	tgRunner.Start(context.Background())
 
-	h := handlers.New(cfg, db, orch, midtransSvc, telegramSvc)
+	billingWorker := scheduler.NewBillingScheduler(db, orch)
+	billingWorker.Start(context.Background())
+
+	h := handlers.New(cfg, db, orch, midtransSvc, telegramSvc, whatsappSvc)
 
 	e := echo.New()
 	e.HideBanner = true
@@ -69,6 +73,12 @@ func main() {
 	api.GET("/projects", h.ListProjects)
 	api.GET("/invoices", h.ListInvoices)
 	api.GET("/notifications", h.ListNotifications)
+
+	// Scheduled Billings (Jadwal Tagihan Otomatis)
+	api.GET("/scheduled-billings", h.ListScheduledBillings)
+	api.POST("/scheduled-billings", h.CreateScheduledBilling)
+	api.PATCH("/scheduled-billings/:id/status", h.UpdateScheduledBillingStatus)
+	api.DELETE("/scheduled-billings/:id", h.DeleteScheduledBilling)
 
 	// AI Agent & Live Trace (SSE)
 	api.POST("/agent/runs", h.StartAgentRun)
