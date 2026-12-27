@@ -182,7 +182,7 @@ export function AuthModal({
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.96, y: 8 }}
             transition={{ duration: 0.22, ease: EASE }}
-            className="relative z-10 w-full max-w-[430px] overflow-hidden rounded-2xl border border-[#ECE8E4] bg-white p-6 shadow-[0_24px_64px_rgba(28,25,23,0.18)]"
+            className="relative z-10 max-h-[90vh] w-full max-w-[420px] overflow-y-auto rounded-2xl border border-[#ECE8E4] bg-white p-5 shadow-[0_24px_64px_rgba(28,25,23,0.18)] sm:p-6"
           >
             {/* Header */}
             <div className="flex items-start justify-between gap-3">
@@ -228,27 +228,22 @@ export function AuthModal({
               />
             </div>
 
-            {/* 1-Click Demo Mode */}
+            {/* Compact 1-Row Demo Mode Trigger */}
             <button
               type="button"
               disabled={isLoading}
               onClick={handleDemoLogin}
-              className="mt-4 flex w-full items-center justify-between rounded-xl border border-[#BFDBFE] bg-[#EFF6FF] px-3.5 py-2.5 text-left transition-colors hover:bg-[#DBEAFE] disabled:opacity-50"
+              className="mt-3.5 flex w-full items-center justify-between rounded-lg border border-[#BFDBFE] bg-[#EFF6FF] px-3 py-2 text-left text-[13px] font-semibold text-[#1D4ED8] transition-colors hover:bg-[#DBEAFE] disabled:opacity-50"
             >
-              <div>
-                <div className="flex items-center gap-1.5 text-[13px] font-semibold text-[#1D4ED8]">
-                  <Sparkles className="h-3.5 w-3.5" />
-                  Masuk Instan dengan Akun Demo
-                </div>
-                <div className="text-[11.5px] text-[#1E40AF]/80">
-                  KawalDeal Studio • Tanpa perlu isi password
-                </div>
-              </div>
-              <ArrowRight className="h-4 w-4 shrink-0 text-[#1D4ED8]" />
+              <span className="inline-flex items-center gap-1.5">
+                <Sparkles className="h-3.5 w-3.5" />
+                Masuk Instan dengan Akun Demo
+              </span>
+              <ArrowRight className="h-3.5 w-3.5 shrink-0" />
             </button>
 
             {/* Social Login Buttons (Google, Facebook, Apple) */}
-            <div className="mt-3 grid grid-cols-3 gap-2">
+            <div className="mt-2.5 grid grid-cols-3 gap-2">
               <button
                 type="button"
                 disabled={isLoading}
