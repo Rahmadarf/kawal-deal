@@ -1,6 +1,6 @@
 import { useEffect, useId, useState, type ButtonHTMLAttributes, type ReactNode } from "react";
 import { animate, motion } from "framer-motion";
-import { cn, formatIDR } from "@/lib/utils";
+import { cn, formatIDR, formatNumberID } from "@/lib/utils";
 
 type ButtonVariant = "primary" | "secondary" | "danger-outline" | "ghost";
 type ButtonSize = "md" | "sm";
@@ -136,6 +136,53 @@ export function SegmentedTabs<T extends string>({
           </button>
         );
       })}
+    </div>
+  );
+}
+
+export function CurrencyInput({
+  value,
+  onChange,
+  placeholder = "0",
+  ariaLabel,
+  align = "right",
+  className,
+}: {
+  value: number;
+  onChange: (nextValue: number) => void;
+  placeholder?: string;
+  ariaLabel?: string;
+  align?: "left" | "right";
+  className?: string;
+}) {
+  const formatted = value > 0 ? formatNumberID(value) : "";
+
+  const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const digitsOnly = e.target.value.replace(/[^\d]/g, "");
+    const next = digitsOnly ? parseInt(digitsOnly, 10) : 0;
+    onChange(next);
+  };
+
+  return (
+    <div
+      className={cn(
+        "flex items-center rounded-lg border border-[#DAD5CF] bg-white px-2.5 transition-[border-color,box-shadow] duration-150 focus-within:border-[#2563EB] focus-within:ring-2 focus-within:ring-[#EFF6FF]",
+        className
+      )}
+    >
+      <span className="select-none text-xs font-medium text-[#6B645E]">Rp</span>
+      <input
+        type="text"
+        inputMode="numeric"
+        value={formatted}
+        onChange={handleChange}
+        placeholder={placeholder}
+        aria-label={ariaLabel}
+        className={cn(
+          "h-full w-full bg-transparent pl-1.5 text-sm font-semibold text-[#1C1917] tabular-nums placeholder:font-normal placeholder:text-[#9CA3AF] focus:outline-none",
+          align === "right" ? "text-right" : "text-left"
+        )}
+      />
     </div>
   );
 }

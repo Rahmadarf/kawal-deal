@@ -9,10 +9,10 @@ import {
   formatIDR,
   formatPhoneID,
   getInitials,
-  parseShortIDR,
 } from "@/lib/utils";
 import {
   Button,
+  CurrencyInput,
   EmptyState,
   SegmentedTabs,
 } from "@/components/ui/primitives";
@@ -33,7 +33,7 @@ export function RateCardsPage({ searchQuery }: { searchQuery: string }) {
 
   const [serviceName, setServiceName] = useState("");
   const [unit, setUnit] = useState("project");
-  const [rateText, setRateText] = useState("");
+  const [rateIDR, setRateIDR] = useState<number>(0);
   const [description, setDescription] = useState("");
   const [formError, setFormError] = useState<string | null>(null);
 
@@ -61,7 +61,7 @@ export function RateCardsPage({ searchQuery }: { searchQuery: string }) {
       });
       setServiceName("");
       setUnit("project");
-      setRateText("");
+      setRateIDR(0);
       setDescription("");
       setFormError(null);
       setShowAddForm(false);
@@ -90,19 +90,18 @@ export function RateCardsPage({ searchQuery }: { searchQuery: string }) {
   const handleCreate = (e: React.FormEvent) => {
     e.preventDefault();
     const trimmedName = serviceName.trim();
-    const parsedRate = parseShortIDR(rateText);
     if (!trimmedName) {
       setFormError("Nama layanan wajib diisi.");
       return;
     }
-    if (parsedRate <= 0) {
-      setFormError("Masukkan tarif yang valid (contoh: 1,5jt atau 2500000).");
+    if (rateIDR <= 0) {
+      setFormError("Masukkan tarif lebih dari Rp0 (contoh: 1500000).");
       return;
     }
     createMutation.mutate({
       service_name: trimmedName,
       unit,
-      rate_idr: parsedRate,
+      rate_idr: rateIDR,
       description: description.trim(),
     });
   };
@@ -252,18 +251,16 @@ export function RateCardsPage({ searchQuery }: { searchQuery: string }) {
 
             <div>
               <label className="mb-1 block text-[13px] font-medium text-[#6B645E]">
-                Tarif
+                Tarif (otomatis format ribuan)
               </label>
-              <div className="flex h-9 items-center rounded-lg border border-[#DAD5CF] bg-white px-2.5 focus-within:border-[#2563EB] focus-within:ring-2 focus-within:ring-[#EFF6FF]">
-                <span className="text-xs font-medium text-[#6B645E]">Rp</span>
-                <input
-                  type="text"
-                  value={rateText}
-                  onChange={(e) => setRateText(e.target.value)}
-                  placeholder="1,5jt"
-                  className="h-full w-full bg-transparent pl-1.5 text-sm font-semibold text-[#1C1917] focus:outline-none"
-                />
-              </div>
+              <CurrencyInput
+                value={rateIDR}
+                onChange={setRateIDR}
+                placeholder="1.500.000"
+                ariaLabel="Tarif layanan"
+                align="left"
+                className="h-9"
+              />
             </div>
 
             <div>
