@@ -1,0 +1,712 @@
+import { useEffect, useState } from "react";
+import {
+  AlertCircle,
+  CheckCircle2,
+  ExternalLink,
+  FileText,
+  Mail,
+  MessageSquare,
+  XCircle,
+} from "lucide-react";
+import {
+  ApiError,
+  type ApprovalExecutionResult,
+  type ApprovalRequest,
+} from "@/lib/api";
+import {
+  cn,
+  formatDateTimeWIB,
+  formatIDR,
+  formatNumberID,
+  parseShortIDR,
+} from "@/lib/utils";
+import {
+  Button,
+  EmptyState,
+  SegmentedTabs,
+  StatusChip,
+} from "@/components/ui/primitives";
+
+type ApprovalFilter = "pending" | "executed" | "rejected";
+
+interface QuotationItem {
+  name: string;
+  percentage?: number;
+  amount_idr: number;
+}
+
+interface ApprovalInboxCardProps {
+  pendingApprovals: ApprovalRequest[];
+  executedApprovals: ApprovalRequest[];
+  rejectedApprovals: ApprovalRequest[];
+  isLoading: boolean;
+  onApprove: (
+    req: ApprovalRequest,
+    editedPayload: Record<string, unknown>,
+    decisionNote?: string
+  ) => Promise<ApprovalExecutionResult>;
+  onReject: (id: string, decisionNote?: string) => Promise<void>;
+  onNavigateNotifications: () => void;
+}
+
+export function ApprovalInboxCard({
+  pendingApprovals,
+  executedApprovals,
+  rejectedApprovals,
+  isLoading,
+  onApprove,
+  onReject,
+  onNavigateNotifications,
+}: ApprovalInboxCardProps) {
+  const [tab, setTab] = useState<ApprovalFilter>("pending");
+  const [lastExecuted, setLastExecuted] = useState<{
+    req: ApprovalRequest;
+    payload: Record<string, unknown>;
+    result: ApprovalExecutionResult;
+  } | null>(null);
+
+  const list =
+    tab === "pending"
+      ? pendingApprovals
+      : tab === "executed"
+      ? executedApprovals
+      : rejectedApprovals;
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <SegmentedTabs
+          value={tab}
+          onChange={setTab}
+          options={[
+            {
+              value: "pending",
+              label: "Menunggu",
+              count: pendingApprovals.length,
+            },
+            {
+              value: "executed",
+              label: "Terkirim",
+              count: executedApprovals.length,
+            },
+            {
+              value: "rejected",
+              label: "Ditolak",
+              count: rejectedApprovals.length,
+            },
+          ]}
+        />
+      </div>
+
+      {/* Just-executed success highlight */}
+      {tab === "pending" && lastExecuted && (
+        <div className="rounded-xl border border-[#BFE8D6] bg-white p-5">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <div className="flex items-center gap-2">
+                <CheckCircle2 className="h-5 w-5 text-[#047857]" />
+                <h3 className="text-lg font-semibold text-[#1C1917]">
+                  Aksi disetujui dan terkirim
+                </h3>
+              </div>
+              <p className="mt-1 text-[13px] text-[#6B645E]">
+                {lastExecuted.req.title}. Semua pengiriman tercatat di{" "}
+                <button
+                  type="button"
+                  onClick={onNavigateNotifications}
+                  className="font-semibold text-[#1D4ED8] hover:underline"
+                >
+                  Log Notifikasi
+                </button>
+                .
+              </p>
+            </div>
+            <StatusChip tone="success" bordered>
+              Terkirim
+            </StatusChip>
+          </div>
+
+          <ExecutionResultRows
+            result={lastExecuted.result}
+            payload={lastExecuted.payload}
+          />
+
+          <div className="mt-4 flex justify-end">
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={() => setLastExecuted(null)}
+            >
+              Tutup ringkasan
+            </Button>
+          </div>
+        </div>
+      )}
+
+      {isLoading ? (
+        <div className="rounded-xl border border-[#ECE8E4] bg-white p-6 text-center text-[13px] text-[#6B645E]">
+          Memuat daftar persetujuan...
+        </div>
+      ) : list.length === 0 ? (
+        <EmptyState
+          title={
+            tab === "pending"
+              ? "Tidak ada aksi yang menunggu persetujuan"
+              : tab === "executed"
+              ? "Belum ada aksi yang dieksekusi"
+              : "Belum ada aksi yang ditolak"
+          }
+          description={
+            tab === "pending"
+              ? "Jalankan salah satu tugas di panel kanan. Setiap pengiriman email, WhatsApp, atau pembuatan invoice akan berhenti di sini terlebih dahulu."
+              : undefined
+          }
+        />
+      ) : (
+        <div className="space-y-4">
+          {list.map((req) =>
+            req.status === "pending" ? (
+              <PendingApprovalEditor
+                key={req.id}
+                req={req}
+                onApprove={async (editedPayload, note) => {
+                  const res = await onApprove(req, editedPayload, note);
+                  setLastExecuted({ req, payload: editedPayload, result: res });
+                }}
+                onReject={onReject}
+              />
+            ) : (
+              <CompletedApprovalCard key={req.id} req={req} />
+            )
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function PendingApprovalEditor({
+  req,
+  onApprove,
+  onReject,
+}: {
+  req: ApprovalRequest;
+  onApprove: (
+    editedPayload: Record<string, unknown>,
+    decisionNote?: string
+  ) => Promise<void>;
+  onReject: (id: string, decisionNote?: string) => Promise<void>;
+}) {
+  const [draft, setDraft] = useState<Record<string, unknown>>(
+    () => ({ ...(req.payload || {}) })
+  );
+  const [channelTab, setChannelTab] = useState<"email" | "whatsapp">("email");
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isRejecting, setIsRejecting] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    setDraft({ ...(req.payload || {}) });
+    setErrorMsg(null);
+  }, [req.id, req.payload]);
+
+  const items: QuotationItem[] = Array.isArray(draft.items)
+    ? (draft.items as QuotationItem[])
+    : [];
+
+  const originalTotal =
+    typeof req.payload?.total_idr === "number"
+      ? req.payload.total_idr
+      : typeof req.payload?.amount_idr === "number"
+      ? req.payload.amount_idr
+      : 0;
+
+  const currentTotal =
+    items.length > 0
+      ? items.reduce((sum, item) => sum + (Number(item.amount_idr) || 0), 0)
+      : typeof draft.total_idr === "number"
+      ? draft.total_idr
+      : typeof draft.amount_idr === "number"
+      ? draft.amount_idr
+      : 0;
+
+  const delta = currentTotal - originalTotal;
+
+  const updateField = (key: string, value: unknown) => {
+    setDraft((prev) => ({ ...prev, [key]: value }));
+  };
+
+  const updateItemAmount = (index: number, rawInput: string) => {
+    const parsed = parseShortIDR(rawInput);
+    const nextItems = items.map((item, idx) =>
+      idx === index ? { ...item, amount_idr: parsed } : item
+    );
+    const nextTotal = nextItems.reduce(
+      (sum, item) => sum + (Number(item.amount_idr) || 0),
+      0
+    );
+    const normalized = nextItems.map((item) => ({
+      ...item,
+      percentage:
+        nextTotal > 0 ? Math.round((item.amount_idr / nextTotal) * 100) : 0,
+    }));
+    setDraft((prev) => ({
+      ...prev,
+      items: normalized,
+      total_idr: nextTotal,
+    }));
+  };
+
+  const handleApprove = async () => {
+    if (isSubmitting || isRejecting) return;
+    setIsSubmitting(true);
+    setErrorMsg(null);
+    try {
+      await onApprove(draft);
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 409) {
+        setErrorMsg(
+          "Permintaan ini sudah diproses sebelumnya (409 Conflict). Tidak ada pengiriman ganda."
+        );
+      } else {
+        setErrorMsg(
+          err instanceof Error
+            ? err.message
+            : "Gagal mengeksekusi aksi. Coba lagi."
+        );
+      }
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleReject = async () => {
+    if (isSubmitting || isRejecting) return;
+    setIsRejecting(true);
+    setErrorMsg(null);
+    try {
+      await onReject(req.id, "Ditolak oleh freelancer dari Approval Inbox");
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : "Gagal menolak permintaan."
+      );
+    } finally {
+      setIsRejecting(false);
+    }
+  };
+
+  const clientName = String(draft.client_name ?? "Klien");
+  const projectTitle = String(draft.project_title ?? "");
+  const clientEmail = String(draft.client_email ?? "");
+  const clientPhone = String(draft.client_phone ?? "");
+  const emailSubject = String(draft.email_subject ?? "");
+  const emailBody = String(draft.email_body ?? "");
+  const whatsappMessage = String(draft.whatsapp_message ?? "");
+  const dueDate = String(draft.due_date ?? "");
+  const tone = String(draft.tone ?? "");
+  const invoiceNumber = String(draft.invoice_number ?? "");
+
+  return (
+    <article className="kd-approval-shadow rounded-xl border border-[#F3DFAE] bg-white p-5 sm:p-6">
+      {/* Header */}
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 className="text-base font-semibold text-[#1C1917]">
+            Perlu persetujuan kamu
+          </h2>
+          <p className="mt-0.5 text-[13px] text-[#6B645E]">
+            Belum ada yang dikirim. Periksa dan ubah bila perlu, lalu setujui.
+          </p>
+        </div>
+        <StatusChip tone="warning" bordered>
+          Menunggu kamu
+        </StatusChip>
+      </div>
+
+      {/* Tool Action Summary */}
+      <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-[#6B645E]">
+        <span className="font-semibold text-[#1C1917]">{req.title}</span>
+        <span>•</span>
+        <span className="font-mono-code rounded bg-[#F5F3F0] px-1.5 py-0.5 text-[11px] text-[#1C1917]">
+          {req.tool_name}
+        </span>
+      </div>
+
+      {/* Client & Editable Amount Strip */}
+      <div className="mt-4 grid gap-3 rounded-lg bg-[#F5F3F0] p-3.5 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="min-w-0">
+          <div className="text-xs font-medium text-[#6B645E]">Klien</div>
+          <div className="mt-1 truncate text-sm font-semibold text-[#1C1917]">
+            {clientName}
+          </div>
+          {projectTitle && (
+            <div className="truncate text-xs text-[#6B645E]">
+              {projectTitle}
+            </div>
+          )}
+        </div>
+
+        {/* Quotation Split Items */}
+        {items.length > 0 &&
+          items.slice(0, 2).map((item, idx) => (
+            <div key={`${item.name}-${idx}`}>
+              <label className="block text-xs font-medium text-[#6B645E]">
+                {item.name}
+                {item.percentage !== undefined ? ` (${item.percentage}%)` : ""}
+              </label>
+              <div className="mt-1 flex items-center rounded-lg border border-[#DAD5CF] bg-white px-2.5 focus-within:border-[#2563EB] focus-within:ring-2 focus-within:ring-[#EFF6FF]">
+                <span className="text-xs font-medium text-[#6B645E]">Rp</span>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  defaultValue={formatNumberID(item.amount_idr)}
+                  key={`${req.id}-item-${idx}-${item.amount_idr}`}
+                  onBlur={(e) => updateItemAmount(idx, e.target.value)}
+                  aria-label={item.name}
+                  className="h-8 w-full bg-transparent text-right text-sm font-semibold text-[#1C1917] tabular-nums focus:outline-none"
+                />
+              </div>
+            </div>
+          ))}
+
+        {/* Invoice Single Amount + Due Date */}
+        {items.length === 0 &&
+          (draft.amount_idr !== undefined || draft.total_idr !== undefined) && (
+            <>
+              <div>
+                <label className="block text-xs font-medium text-[#6B645E]">
+                  Nominal tagihan
+                </label>
+                <div className="mt-1 flex items-center rounded-lg border border-[#DAD5CF] bg-white px-2.5 focus-within:border-[#2563EB] focus-within:ring-2 focus-within:ring-[#EFF6FF]">
+                  <span className="text-xs font-medium text-[#6B645E]">Rp</span>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    defaultValue={formatNumberID(currentTotal)}
+                    key={`${req.id}-amt-${currentTotal}`}
+                    onBlur={(e) => {
+                      const val = parseShortIDR(e.target.value);
+                      if (draft.amount_idr !== undefined) {
+                        updateField("amount_idr", val);
+                      } else {
+                        updateField("total_idr", val);
+                      }
+                    }}
+                    aria-label="Nominal tagihan"
+                    className="h-8 w-full bg-transparent text-right text-sm font-semibold text-[#1C1917] tabular-nums focus:outline-none"
+                  />
+                </div>
+              </div>
+              {dueDate && (
+                <div>
+                  <label className="block text-xs font-medium text-[#6B645E]">
+                    Jatuh tempo
+                  </label>
+                  <input
+                    type="date"
+                    value={dueDate.slice(0, 10)}
+                    onChange={(e) => updateField("due_date", e.target.value)}
+                    className="kd-input mt-1 h-8 w-full px-2.5 text-sm font-medium"
+                  />
+                </div>
+              )}
+            </>
+          )}
+
+        {/* Overdue Follow-Up Metadata */}
+        {req.tool_name === "send_overdue_followup" && (
+          <>
+            <div>
+              <div className="text-xs font-medium text-[#6B645E]">
+                No. Invoice
+              </div>
+              <div className="font-mono-code mt-1 text-sm font-semibold text-[#1C1917]">
+                {invoiceNumber || "—"}
+              </div>
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-[#6B645E]">
+                Nada pengingat
+              </label>
+              <select
+                value={tone || "professional"}
+                onChange={(e) => updateField("tone", e.target.value)}
+                className="kd-input mt-1 h-8 w-full px-2 text-sm font-medium"
+              >
+                <option value="friendly">Friendly (Lembut)</option>
+                <option value="professional">Professional (Sopan)</option>
+                <option value="firm">Firm (Tegas)</option>
+              </select>
+            </div>
+          </>
+        )}
+
+        {/* Total Column */}
+        {currentTotal > 0 && (
+          <div className="sm:text-right">
+            <div className="text-xs font-medium text-[#6B645E]">Total</div>
+            <div className="mt-0.5 text-xl font-semibold leading-tight text-[#1C1917] tabular-nums">
+              {formatIDR(currentTotal)}
+            </div>
+            <div
+              className={cn(
+                "mt-0.5 text-xs",
+                delta === 0 ? "text-[#6B645E]" : "font-medium text-[#B45309]"
+              )}
+            >
+              {delta === 0
+                ? "Sesuai rate card"
+                : `${delta > 0 ? "+" : "-"}${formatIDR(Math.abs(delta))} dari draf awal`}
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Channel Tabs (Email + PDF | WhatsApp) */}
+      <div className="mt-4">
+        <SegmentedTabs
+          value={channelTab}
+          onChange={setChannelTab}
+          options={[
+            { value: "email", label: "Email + PDF" },
+            { value: "whatsapp", label: "WhatsApp" },
+          ]}
+        />
+
+        {channelTab === "email" ? (
+          <div className="mt-3 space-y-3">
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div>
+                <label className="mb-1 block text-[13px] font-medium text-[#6B645E]">
+                  Kepada
+                </label>
+                <input
+                  type="email"
+                  value={clientEmail}
+                  onChange={(e) => updateField("client_email", e.target.value)}
+                  className="kd-input h-9 w-full px-3 text-sm"
+                  placeholder="klien@perusahaan.demo"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-[13px] font-medium text-[#6B645E]">
+                  Subjek
+                </label>
+                <input
+                  type="text"
+                  value={emailSubject}
+                  onChange={(e) => updateField("email_subject", e.target.value)}
+                  className="kd-input h-9 w-full px-3 text-sm"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="mb-1 block text-[13px] font-medium text-[#6B645E]">
+                Isi email
+              </label>
+              <textarea
+                rows={7}
+                value={emailBody}
+                onChange={(e) => updateField("email_body", e.target.value)}
+                className="kd-input w-full p-3 text-sm leading-relaxed"
+              />
+            </div>
+
+            {req.tool_name !== "send_overdue_followup" && (
+              <div className="inline-flex items-center gap-2 rounded-md bg-[#F5F3F0] px-2.5 py-1.5 text-[12.5px] text-[#1C1917]">
+                <FileText className="h-3.5 w-3.5 text-[#1D4ED8]" />
+                <span className="font-mono-code font-medium">
+                  {req.tool_name === "send_quotation_to_client"
+                    ? "Quotation-PDF (auto-generated)"
+                    : "Invoice-PDF + Midtrans Payment Link"}
+                </span>
+              </div>
+            )}
+          </div>
+        ) : (
+          <div className="mt-3 space-y-3">
+            <div>
+              <label className="mb-1 block text-[13px] font-medium text-[#6B645E]">
+                Nomor WhatsApp
+              </label>
+              <input
+                type="text"
+                value={clientPhone}
+                onChange={(e) => updateField("client_phone", e.target.value)}
+                className="kd-input h-9 w-full px-3 text-sm"
+                placeholder="6281200000003"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-[13px] font-medium text-[#6B645E]">
+                Isi pesan WhatsApp
+              </label>
+              <textarea
+                rows={7}
+                value={whatsappMessage}
+                onChange={(e) =>
+                  updateField("whatsapp_message", e.target.value)
+                }
+                className="kd-input w-full p-3 text-sm leading-relaxed"
+                placeholder="Pesan ringkas untuk dikirim via WhatsApp..."
+              />
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Collapsible Raw Payload Preview */}
+      <details className="mt-4 border-t border-[#ECE8E4] pt-3">
+        <summary className="cursor-pointer text-xs font-medium text-[#6B645E] hover:text-[#1C1917]">
+          Lihat payload JSON yang akan dieksekusi
+        </summary>
+        <pre className="font-mono-code mt-2 max-h-44 overflow-auto rounded-lg bg-[#F5F3F0] p-3 text-xs text-[#1C1917]">
+          {JSON.stringify(draft, null, 2)}
+        </pre>
+      </details>
+
+      {/* Error Banner */}
+      {errorMsg && (
+        <div
+          role="alert"
+          className="mt-4 flex items-start gap-2 rounded-lg border border-[#F6CFCF] bg-[#FEF2F2] px-3 py-2.5 text-[13px] text-[#B91C1C]"
+        >
+          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+          <span>{errorMsg}</span>
+        </div>
+      )}
+
+      {/* Footer Actions */}
+      <div className="mt-4 flex flex-wrap items-center gap-2.5 border-t border-[#ECE8E4] pt-4">
+        <Button
+          variant="primary"
+          disabled={isSubmitting || isRejecting}
+          onClick={handleApprove}
+        >
+          <CheckCircle2 className="h-4 w-4" />
+          {isSubmitting ? "Mengeksekusi..." : "Setujui & kirim"}
+        </Button>
+        <Button
+          variant="danger-outline"
+          disabled={isSubmitting || isRejecting}
+          onClick={handleReject}
+        >
+          <XCircle className="h-4 w-4" />
+          {isRejecting ? "Menolak..." : "Tolak"}
+        </Button>
+      </div>
+    </article>
+  );
+}
+
+function CompletedApprovalCard({ req }: { req: ApprovalRequest }) {
+  const isExecuted = req.status === "executed";
+
+  return (
+    <article
+      className={cn(
+        "rounded-xl border bg-white p-5",
+        isExecuted ? "border-[#BFE8D6]" : "border-[#F6CFCF]"
+      )}
+    >
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div>
+          <h3 className="text-sm font-semibold text-[#1C1917]">{req.title}</h3>
+          <p className="mt-0.5 text-xs text-[#6B645E]">
+            {req.decided_at
+              ? formatDateTimeWIB(req.decided_at)
+              : formatDateTimeWIB(req.created_at)}
+          </p>
+        </div>
+        <StatusChip tone={isExecuted ? "success" : "danger"} bordered>
+          {isExecuted ? "Terkirim" : "Ditolak"}
+        </StatusChip>
+      </div>
+
+      {isExecuted && req.result && (
+        <ExecutionResultRows result={req.result} payload={req.payload} />
+      )}
+
+      {!isExecuted && (
+        <p className="mt-3 text-[13px] text-[#6B645E]">
+          {req.decision_note ||
+            "Tidak ada email, WhatsApp, atau PDF yang dikirim."}
+        </p>
+      )}
+    </article>
+  );
+}
+
+function ExecutionResultRows({
+  result,
+  payload,
+}: {
+  result: ApprovalExecutionResult;
+  payload: Record<string, unknown>;
+}) {
+  const email = String(payload?.client_email ?? "");
+  const phone = String(payload?.client_phone ?? "");
+
+  return (
+    <div className="mt-4 divide-y divide-[#ECE8E4] rounded-lg border border-[#ECE8E4] bg-[#F5F3F0]/50 px-3.5 text-[13px]">
+      {result.pdf_url && (
+        <div className="flex items-center justify-between gap-3 py-2.5">
+          <span className="flex items-center gap-2 text-[#1C1917]">
+            <FileText className="h-4 w-4 text-[#6B645E]" />
+            Dokumen PDF
+          </span>
+          <a
+            href={result.pdf_url}
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex items-center gap-1 font-semibold text-[#1D4ED8] hover:underline"
+          >
+            Unduh PDF
+            <ExternalLink className="h-3.5 w-3.5" />
+          </a>
+        </div>
+      )}
+
+      {result.payment_url && (
+        <div className="flex items-center justify-between gap-3 py-2.5">
+          <span className="flex items-center gap-2 text-[#1C1917]">
+            <ExternalLink className="h-4 w-4 text-[#6B645E]" />
+            Payment Link Midtrans
+          </span>
+          <a
+            href={result.payment_url}
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex items-center gap-1 font-semibold text-[#1D4ED8] hover:underline"
+          >
+            Buka Link Bayar
+            <ExternalLink className="h-3.5 w-3.5" />
+          </a>
+        </div>
+      )}
+
+      {email && (
+        <div className="flex items-center justify-between gap-3 py-2.5">
+          <span className="flex items-center gap-2 text-[#1C1917]">
+            <Mail className="h-4 w-4 text-[#6B645E]" />
+            Email ke {email}
+          </span>
+          <span className="font-semibold text-[#047857]">Terkirim</span>
+        </div>
+      )}
+
+      {phone && (
+        <div className="flex items-center justify-between gap-3 py-2.5">
+          <span className="flex items-center gap-2 text-[#1C1917]">
+            <MessageSquare className="h-4 w-4 text-[#6B645E]" />
+            WhatsApp ke {phone}
+          </span>
+          <span className="font-semibold text-[#047857]">
+            {result.whatsapp_status === "failed" ? "Gagal" : "Terkirim"}
+          </span>
+        </div>
+      )}
+    </div>
+  );
+}

@@ -1,0 +1,352 @@
+import { useEffect, useRef, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  api,
+  type AgentStep,
+  type ApprovalRequest,
+  type HealthResponse,
+} from "@/lib/api";
+import { cn, formatIDR } from "@/lib/utils";
+import { StatusChip } from "@/components/ui/primitives";
+import { ApprovalInboxCard } from "@/components/command-center/ApprovalInboxCard";
+import { LiveAgentTraceCard } from "@/components/command-center/LiveAgentTraceCard";
+import {
+  AGENT_PRESETS,
+  AgentCommandBox,
+  type AgentPreset,
+} from "@/components/command-center/AgentCommandBox";
+
+interface CommandCenterPageProps {
+  health?: HealthResponse;
+  prefilledPrompt?: { trigger: string; prompt: string } | null;
+  onClearPrefill?: () => void;
+  onNavigateNotifications: () => void;
+}
+
+export function CommandCenterPage({
+  health,
+  prefilledPrompt,
+  onClearPrefill,
+  onNavigateNotifications,
+}: CommandCenterPageProps) {
+  const queryClient = useQueryClient();
+  const [triggerType, setTriggerType] = useState<string>(
+    AGENT_PRESETS[0].trigger
+  );
+  const [prompt, setPrompt] = useState<string>(AGENT_PRESETS[0].prompt);
+  const [steps, setSteps] = useState<AgentStep[]>([]);
+  const [isStreaming, setIsStreaming] = useState(false);
+  const [streamError, setStreamError] = useState<string | null>(null);
+  const esRef = useRef<EventSource | null>(null);
+
+  useEffect(() => {
+    if (prefilledPrompt) {
+      setTriggerType(prefilledPrompt.trigger);
+      setPrompt(prefilledPrompt.prompt);
+      onClearPrefill?.();
+    }
+  }, [prefilledPrompt, onClearPrefill]);
+
+  useEffect(() => {
+    return () => {
+      esRef.current?.close();
+    };
+  }, []);
+
+  const { data: summary } = useQuery({
+    queryKey: ["dashboard-summary"],
+    queryFn: api.dashboardSummary,
+  });
+
+  const { data: pendingApprovals = [], isLoading: loadingPending } = useQuery({
+    queryKey: ["approvals", "pending"],
+    queryFn: () => api.listApprovals("pending"),
+  });
+
+  const { data: executedApprovals = [], isLoading: loadingExecuted } = useQuery(
+    {
+      queryKey: ["approvals", "executed"],
+      queryFn: () => api.listApprovals("executed"),
+    }
+  );
+
+  const { data: rejectedApprovals = [], isLoading: loadingRejected } = useQuery(
+    {
+      queryKey: ["approvals", "rejected"],
+      queryFn: () => api.listApprovals("rejected"),
+    }
+  );
+
+  const invalidateAll = () => {
+    queryClient.invalidateQueries({ queryKey: ["approvals"] });
+    queryClient.invalidateQueries({ queryKey: ["dashboard-summary"] });
+    queryClient.invalidateQueries({ queryKey: ["invoices"] });
+    queryClient.invalidateQueries({ queryKey: ["projects"] });
+    queryClient.invalidateQueries({ queryKey: ["notifications"] });
+  };
+
+  const runMutation = useMutation({
+    mutationFn: () => api.startAgentRun(triggerType, prompt.trim()),
+    onSuccess: (run) => {
+      esRef.current?.close();
+      setSteps([]);
+      setStreamError(null);
+      setIsStreaming(true);
+
+      esRef.current = api.streamRun(
+        run.id,
+        (step) => {
+          setSteps((prev) => {
+            if (prev.some((s) => s.id === step.id)) return prev;
+            return [...prev, step];
+          });
+        },
+        () => {
+          setIsStreaming(false);
+          invalidateAll();
+        },
+        async () => {
+          // Fallback to REST GET /agent/runs/:id if SSE disconnects unexpectedly
+          try {
+            const fullRun = await api.getAgentRun(run.id);
+            if (fullRun.steps && fullRun.steps.length > 0) {
+              setSteps(fullRun.steps);
+            }
+          } catch {
+            setStreamError(
+              "Koneksi live trace terputus. Coba muat ulang atau jalankan kembali."
+            );
+          }
+        }
+      );
+    },
+  });
+
+  const handleSelectPreset = (preset: AgentPreset) => {
+    setTriggerType(preset.trigger);
+    setPrompt(preset.prompt);
+  };
+
+  const handleApprove = async (
+    req: ApprovalRequest,
+    editedPayload: Record<string, unknown>,
+    decisionNote?: string
+  ) => {
+    const res = await api.approveRequest(req.id, editedPayload, decisionNote);
+    invalidateAll();
+    return res.result;
+  };
+
+  const handleReject = async (id: string, decisionNote?: string) => {
+    await api.rejectRequest(id, decisionNote);
+    invalidateAll();
+  };
+
+  // Compute 4-step workflow bar state
+  const currentStepIndex = isStreaming
+    ? 2
+    : pendingApprovals.length > 0
+    ? 3
+    : executedApprovals.length > 0 && steps.length > 0
+    ? 4
+    : 1;
+
+  return (
+    <div className="space-y-4">
+      {/* Page Header */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <h1 className="text-[26px] font-semibold leading-tight tracking-[-0.01em] text-[#1C1917]">
+            Command Center
+          </h1>
+          <StatusChip
+            tone={health?.status === "ok" ? "success" : "neutral"}
+          >
+            {health?.status === "ok" ? "Agen aktif" : "Menghubungkan..."}
+          </StatusChip>
+        </div>
+      </div>
+
+      {/* 4-Column KPI Grid */}
+      <section className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <KpiCard
+          label="Total masuk"
+          value={formatIDR(summary?.total_paid_idr ?? 0)}
+          sub="Invoice berstatus lunas"
+        />
+        <KpiCard
+          label="Menunggu bayar"
+          value={formatIDR(summary?.total_pending_idr ?? 0)}
+          sub={`${summary?.active_projects ?? 0} proyek aktif`}
+        />
+        <KpiCard
+          label="Jatuh tempo"
+          value={formatIDR(summary?.total_overdue_idr ?? 0)}
+          sub={
+            (summary?.total_overdue_idr ?? 0) > 0
+              ? "Perlu tindak lanjut"
+              : "Tidak ada keterlambatan"
+          }
+          tone={(summary?.total_overdue_idr ?? 0) > 0 ? "danger" : "default"}
+        />
+        <KpiCard
+          label="Perlu persetujuan"
+          value={`${pendingApprovals.length} aksi`}
+          sub={
+            pendingApprovals.length > 0
+              ? "Menunggu kamu"
+              : "Tidak ada yang menunggu"
+          }
+          tone={pendingApprovals.length > 0 ? "warning" : "default"}
+        />
+      </section>
+
+      {/* 4-Step Workflow Progress Bar */}
+      <WorkflowProgressBar currentStep={currentStepIndex} />
+
+      {/* Main 2-Column Workspace */}
+      <section className="grid gap-4 lg:grid-cols-12">
+        {/* Left: Approval Gate Inbox */}
+        <div className="lg:col-span-7">
+          <ApprovalInboxCard
+            pendingApprovals={pendingApprovals}
+            executedApprovals={executedApprovals}
+            rejectedApprovals={rejectedApprovals}
+            isLoading={loadingPending || loadingExecuted || loadingRejected}
+            onApprove={handleApprove}
+            onReject={handleReject}
+            onNavigateNotifications={onNavigateNotifications}
+          />
+        </div>
+
+        {/* Right Rail: Live Agent Trace + Command Box */}
+        <div className="space-y-4 lg:col-span-5">
+          <LiveAgentTraceCard
+            steps={steps}
+            isStreaming={isStreaming}
+            streamError={streamError}
+          />
+          <AgentCommandBox
+            triggerType={triggerType}
+            prompt={prompt}
+            onSelectPreset={handleSelectPreset}
+            onPromptChange={setPrompt}
+            onRun={() => runMutation.mutate()}
+            isRunning={runMutation.isPending || isStreaming}
+            errorMessage={
+              runMutation.isError
+                ? runMutation.error instanceof Error
+                  ? runMutation.error.message
+                  : "Gagal menjalankan agen."
+                : null
+            }
+          />
+        </div>
+      </section>
+    </div>
+  );
+}
+
+function KpiCard({
+  label,
+  value,
+  sub,
+  tone = "default",
+}: {
+  label: string;
+  value: string;
+  sub: string;
+  tone?: "default" | "danger" | "warning";
+}) {
+  return (
+    <div className="rounded-xl border border-[#ECE8E4] bg-white px-[18px] py-3.5">
+      <div className="text-[13px] font-medium text-[#6B645E]">{label}</div>
+      <div
+        className={cn(
+          "mt-1 text-2xl font-semibold leading-tight tracking-[-0.01em] tabular-nums",
+          tone === "danger" && "text-[#B91C1C]",
+          tone === "warning" && "text-[#B45309]",
+          tone === "default" && "text-[#1C1917]"
+        )}
+      >
+        {value}
+      </div>
+      <div
+        className={cn(
+          "mt-1 text-xs",
+          tone === "danger" && "text-[#B91C1C]",
+          tone === "warning" && "text-[#B45309]",
+          tone === "default" && "text-[#6B645E]"
+        )}
+      >
+        {sub}
+      </div>
+    </div>
+  );
+}
+
+const WORKFLOW_STEPS = [
+  { num: 1, label: "Instruksi" },
+  { num: 2, label: "Agen bekerja" },
+  { num: 3, label: "Persetujuan" },
+  { num: 4, label: "Terkirim" },
+];
+
+function WorkflowProgressBar({ currentStep }: { currentStep: number }) {
+  return (
+    <div className="overflow-x-auto rounded-xl border border-[#ECE8E4] bg-white px-[18px] py-3">
+      <ol className="flex min-w-[520px] items-center justify-between gap-2">
+        {WORKFLOW_STEPS.map((step, idx) => {
+          const isDone = step.num < currentStep;
+          const isCurrent = step.num === currentStep;
+          const isApprovalCurrent = isCurrent && step.num === 3;
+
+          return (
+            <li
+              key={step.num}
+              className="flex flex-1 items-center gap-2 last:flex-none"
+            >
+              <div className="flex items-center gap-2">
+                <span
+                  className={cn(
+                    "flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-full text-xs font-semibold tabular-nums",
+                    isDone && "bg-[#1D4ED8] text-white",
+                    isApprovalCurrent &&
+                      "border-[1.5px] border-[#B45309] bg-[#FFFBEB] text-[#B45309]",
+                    isCurrent &&
+                      !isApprovalCurrent &&
+                      "bg-[#1D4ED8] text-white",
+                    !isDone &&
+                      !isCurrent &&
+                      "border border-[#DAD5CF] bg-white text-[#6B645E]"
+                  )}
+                >
+                  {step.num}
+                </span>
+                <span
+                  className={cn(
+                    "text-[13px] whitespace-nowrap",
+                    isCurrent || isDone
+                      ? "font-semibold text-[#1C1917]"
+                      : "font-medium text-[#6B645E]"
+                  )}
+                >
+                  {step.label}
+                </span>
+              </div>
+
+              {idx < WORKFLOW_STEPS.length - 1 && (
+                <div
+                  className={cn(
+                    "mx-2 h-[2px] flex-1 rounded-full",
+                    step.num < currentStep ? "bg-[#1D4ED8]" : "bg-[#DAD5CF]"
+                  )}
+                />
+              )}
+            </li>
+          );
+        })}
+      </ol>
+    </div>
+  );
+}
