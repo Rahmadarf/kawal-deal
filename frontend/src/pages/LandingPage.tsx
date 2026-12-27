@@ -109,6 +109,13 @@ export function LandingPage({ onOpenAuth, onEnterDemo }: LandingPageProps) {
             >
               Masuk
             </Button>
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={() => onOpenAuth("register")}
+            >
+              Daftar
+            </Button>
             <Button size="sm" variant="primary" onClick={onEnterDemo}>
               Coba Demo
               <ArrowRight className="h-3.5 w-3.5" />

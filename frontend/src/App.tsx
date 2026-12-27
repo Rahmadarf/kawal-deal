@@ -15,7 +15,7 @@ import { ScheduledBillingsPage } from "@/pages/ScheduledBillingsPage";
 import { RateCardsPage } from "@/pages/RateCardsPage";
 import { NotificationsPage } from "@/pages/NotificationsPage";
 import { LandingPage } from "@/pages/LandingPage";
-import { AuthPage, type AuthUser } from "@/pages/AuthPage";
+import { AuthModal, type AuthUser } from "@/components/auth/AuthModal";
 import {
   OnboardingPage,
   readOnboardingProfile,
@@ -33,7 +33,7 @@ const queryClient = new QueryClient({
   },
 });
 
-type AppScreen = "landing" | "auth" | "onboarding" | "dashboard";
+type AppScreen = "landing" | "onboarding" | "dashboard";
 
 const SESSION_KEY = "kawaldeal_session_user_v1";
 
@@ -156,6 +156,7 @@ function RootRouter() {
   const [screen, setScreen] = useState<AppScreen>(() =>
     readSessionUser() ? "dashboard" : "landing"
   );
+  const [authModalOpen, setAuthModalOpen] = useState(false);
   const [authMode, setAuthMode] = useState<"login" | "register">("login");
 
   const enterAuthenticated = (nextUser: AuthUser) => {
@@ -165,6 +166,7 @@ function RootRouter() {
       // ignore storage errors
     }
     setUser(nextUser);
+    setAuthModalOpen(false);
     const existingProfile = readOnboardingProfile();
     setOnboardingProfile(existingProfile);
     setScreen(existingProfile ? "dashboard" : "onboarding");
@@ -225,24 +227,22 @@ function RootRouter() {
     );
   }
 
-  if (screen === "auth") {
-    return (
-      <AuthPage
+  return (
+    <>
+      <LandingPage
+        onOpenAuth={(mode = "login") => {
+          setAuthMode(mode);
+          setAuthModalOpen(true);
+        }}
+        onEnterDemo={handleEnterDemoDirect}
+      />
+      <AuthModal
+        open={authModalOpen}
         initialMode={authMode}
-        onBackToLanding={() => setScreen("landing")}
+        onClose={() => setAuthModalOpen(false)}
         onAuthenticated={enterAuthenticated}
       />
-    );
-  }
-
-  return (
-    <LandingPage
-      onOpenAuth={(mode = "login") => {
-        setAuthMode(mode);
-        setScreen("auth");
-      }}
-      onEnterDemo={handleEnterDemoDirect}
-    />
+    </>
   );
 }
 
