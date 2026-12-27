@@ -1,5 +1,7 @@
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { AnimatePresence, motion } from "framer-motion";
+import { toast } from "sonner";
 import { Plus, Trash2 } from "lucide-react";
 import { api } from "@/lib/api";
 import {
@@ -52,8 +54,11 @@ export function RateCardsPage({ searchQuery }: { searchQuery: string }) {
 
   const createMutation = useMutation({
     mutationFn: api.createRateCard,
-    onSuccess: () => {
+    onSuccess: (created) => {
       queryClient.invalidateQueries({ queryKey: ["rate-cards"] });
+      toast.success("Layanan ditambahkan", {
+        description: `${created.service_name} (${formatIDR(created.rate_idr)}) tersimpan di rate card.`,
+      });
       setServiceName("");
       setUnit("project");
       setRateText("");
@@ -62,9 +67,10 @@ export function RateCardsPage({ searchQuery }: { searchQuery: string }) {
       setShowAddForm(false);
     },
     onError: (err) => {
-      setFormError(
-        err instanceof Error ? err.message : "Gagal menyimpan layanan."
-      );
+      const msg =
+        err instanceof Error ? err.message : "Gagal menyimpan layanan.";
+      setFormError(msg);
+      toast.error("Gagal menyimpan layanan", { description: msg });
     },
   });
 
@@ -72,6 +78,12 @@ export function RateCardsPage({ searchQuery }: { searchQuery: string }) {
     mutationFn: api.deleteRateCard,
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["rate-cards"] });
+      toast.info("Layanan dihapus dari rate card");
+    },
+    onError: (err) => {
+      toast.error("Gagal menghapus layanan", {
+        description: err instanceof Error ? err.message : undefined,
+      });
     },
   });
 
@@ -195,11 +207,16 @@ export function RateCardsPage({ searchQuery }: { searchQuery: string }) {
       />
 
       {/* Inline Add Service Form */}
-      {tab === "rate-cards" && showAddForm && (
-        <form
-          onSubmit={handleCreate}
-          className="kd-form-shadow rounded-xl border border-[#BFDBFE] bg-white p-5"
-        >
+      <AnimatePresence>
+        {tab === "rate-cards" && showAddForm && (
+          <motion.form
+            initial={{ opacity: 0, y: -6 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -6 }}
+            transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+            onSubmit={handleCreate}
+            className="kd-form-shadow rounded-xl border border-[#BFDBFE] bg-white p-5"
+          >
           <h2 className="text-sm font-semibold text-[#1C1917]">Layanan baru</h2>
 
           <div className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
@@ -290,8 +307,9 @@ export function RateCardsPage({ searchQuery }: { searchQuery: string }) {
               Batal
             </Button>
           </div>
-        </form>
-      )}
+          </motion.form>
+        )}
+      </AnimatePresence>
 
       {/* Tab 1: Rate Card Table */}
       {tab === "rate-cards" ? (
