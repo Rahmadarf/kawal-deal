@@ -4,6 +4,8 @@ import {
   QueryClientProvider,
   useQuery,
 } from "@tanstack/react-query";
+import { AnimatePresence, MotionConfig, motion } from "framer-motion";
+import { Toaster } from "sonner";
 import { api, type Invoice } from "@/lib/api";
 import { AppShell, type NavPage } from "@/components/layout/AppShell";
 import { CommandCenterPage } from "@/pages/CommandCenterPage";
@@ -40,10 +42,7 @@ function KawalDealWorkspace() {
     queryFn: () => api.listApprovals("pending"),
   });
 
-  const goToCommandCenterWithPreset = (
-    trigger: string,
-    prompt: string
-  ) => {
+  const goToCommandCenterWithPreset = (trigger: string, prompt: string) => {
     setPrefilledPrompt({ trigger, prompt });
     setActivePage("command-center");
   };
@@ -65,55 +64,78 @@ function KawalDealWorkspace() {
       health={health}
       healthError={healthError}
     >
-      {activePage === "command-center" && (
-        <CommandCenterPage
-          health={health}
-          prefilledPrompt={prefilledPrompt}
-          onClearPrefill={() => setPrefilledPrompt(null)}
-          onNavigateNotifications={() => setActivePage("notifications")}
-        />
-      )}
+      <AnimatePresence mode="wait">
+        <motion.div
+          key={activePage}
+          initial={{ opacity: 0, y: 6 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -4 }}
+          transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+        >
+          {activePage === "command-center" && (
+            <CommandCenterPage
+              health={health}
+              prefilledPrompt={prefilledPrompt}
+              onClearPrefill={() => setPrefilledPrompt(null)}
+              onNavigateNotifications={() => setActivePage("notifications")}
+            />
+          )}
 
-      {activePage === "projects" && (
-        <ProjectsPage
-          searchQuery={searchQuery}
-          onStartNewBrief={() =>
-            goToCommandCenterWithPreset(
-              AGENT_PRESETS[0].trigger,
-              AGENT_PRESETS[0].prompt
-            )
-          }
-        />
-      )}
+          {activePage === "projects" && (
+            <ProjectsPage
+              searchQuery={searchQuery}
+              onStartNewBrief={() =>
+                goToCommandCenterWithPreset(
+                  AGENT_PRESETS[0].trigger,
+                  AGENT_PRESETS[0].prompt
+                )
+              }
+            />
+          )}
 
-      {activePage === "invoices" && (
-        <InvoicesPage
-          globalSearch={searchQuery}
-          onIssueInvoice={() =>
-            goToCommandCenterWithPreset(
-              AGENT_PRESETS[1].trigger,
-              AGENT_PRESETS[1].prompt
-            )
-          }
-          onRemindOverdue={handleRemindOverdue}
-        />
-      )}
+          {activePage === "invoices" && (
+            <InvoicesPage
+              globalSearch={searchQuery}
+              onIssueInvoice={() =>
+                goToCommandCenterWithPreset(
+                  AGENT_PRESETS[1].trigger,
+                  AGENT_PRESETS[1].prompt
+                )
+              }
+              onRemindOverdue={handleRemindOverdue}
+            />
+          )}
 
-      {activePage === "rate-cards" && (
-        <RateCardsPage searchQuery={searchQuery} />
-      )}
+          {activePage === "rate-cards" && (
+            <RateCardsPage searchQuery={searchQuery} />
+          )}
 
-      {activePage === "notifications" && (
-        <NotificationsPage searchQuery={searchQuery} />
-      )}
+          {activePage === "notifications" && (
+            <NotificationsPage searchQuery={searchQuery} />
+          )}
+        </motion.div>
+      </AnimatePresence>
     </AppShell>
   );
 }
 
 export default function App() {
   return (
-    <QueryClientProvider client={queryClient}>
-      <KawalDealWorkspace />
-    </QueryClientProvider>
+    <MotionConfig reducedMotion="user">
+      <QueryClientProvider client={queryClient}>
+        <KawalDealWorkspace />
+        <Toaster
+          position="bottom-right"
+          richColors
+          closeButton
+          toastOptions={{
+            style: {
+              fontFamily: "var(--font-sans)",
+              borderRadius: "10px",
+            },
+          }}
+        />
+      </QueryClientProvider>
+    </MotionConfig>
   );
 }

@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { motion } from "framer-motion";
 import {
   Briefcase,
   LayoutGrid,
@@ -89,14 +90,14 @@ export function AppShell({
   return (
     <div className="min-h-screen bg-white text-[#1C1917] md:flex">
       {/* Mobile Sticky Top Header (< md) */}
-      <header className="sticky top-0 z-20 flex items-center justify-between border-b border-[#ECE8E4] bg-white px-4 py-3 md:hidden">
+      <header className="sticky top-0 z-20 flex items-center justify-between border-b border-[#ECE8E4] bg-white/95 px-4 py-3 backdrop-blur-xs md:hidden">
         <button
           type="button"
           onClick={() => onNavigate("command-center")}
           className="flex items-center gap-2.5 text-left"
         >
           <img src="/logo.svg" alt="KawalDeal" className="h-8 w-8" />
-          <span className="text-base font-bold tracking-tight text-[#1C1917]">
+          <span className="font-display text-base font-bold tracking-tight text-[#1C1917]">
             KawalDeal
           </span>
         </button>
@@ -114,15 +115,15 @@ export function AppShell({
         <button
           type="button"
           onClick={() => onNavigate("command-center")}
-          className="flex items-center gap-2.5 rounded-lg px-1 py-0.5 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2563EB]"
+          className="group flex items-center gap-2.5 rounded-lg px-1 py-0.5 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2563EB]"
         >
           <img
             src="/logo.svg"
             alt="KawalDeal"
-            className="h-8 w-8 shrink-0"
+            className="h-8 w-8 shrink-0 transition-transform duration-200 group-hover:scale-105"
           />
           <div className="hidden min-w-0 xl:block">
-            <div className="text-base font-bold leading-tight tracking-tight text-[#1C1917]">
+            <div className="font-display text-base font-bold leading-tight tracking-tight text-[#1C1917]">
               KawalDeal
             </div>
             <div className="truncate text-xs text-[#6B645E]">
@@ -146,7 +147,7 @@ export function AppShell({
           </label>
         </div>
 
-        {/* Navigation Links */}
+        {/* Navigation Links with sliding active indicator */}
         <nav
           aria-label="Navigasi utama"
           className="mt-5 flex flex-1 flex-col gap-1"
@@ -170,38 +171,59 @@ export function AppShell({
                   // Desktop full row
                   "xl:min-h-[40px] xl:flex-row xl:justify-start xl:gap-2.5 xl:px-2.5 xl:py-2 xl:text-sm",
                   active
-                    ? "font-semibold text-[#1D4ED8] xl:bg-[#EFF6FF]"
+                    ? "font-semibold text-[#1D4ED8]"
                     : "font-medium text-[#1C1917] hover:bg-[#F5F3F0]"
                 )}
               >
+                {/* Sliding desktop active background */}
+                {active && (
+                  <motion.span
+                    layoutId="sidebar-active-pill"
+                    transition={{ type: "spring", stiffness: 460, damping: 35 }}
+                    className="absolute inset-0 hidden rounded-lg bg-[#EFF6FF] xl:block"
+                  />
+                )}
+
                 <span
                   className={cn(
-                    "relative inline-flex items-center justify-center rounded-full px-4 py-1 transition-colors xl:rounded-none xl:bg-transparent xl:p-0",
+                    "relative z-10 inline-flex items-center justify-center rounded-full px-4 py-1 transition-colors xl:rounded-none xl:bg-transparent xl:p-0",
                     active && "bg-[#EFF6FF]"
                   )}
                 >
                   <Icon
                     className={cn(
-                      "h-[18px] w-[18px] shrink-0",
-                      active ? "text-[#1D4ED8]" : "text-[#6B645E] group-hover:text-[#1C1917]"
+                      "h-[18px] w-[18px] shrink-0 transition-transform duration-150 group-hover:scale-105",
+                      active
+                        ? "text-[#1D4ED8]"
+                        : "text-[#6B645E] group-hover:text-[#1C1917]"
                     )}
                   />
                   {showBadge && (
-                    <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#B45309] px-1 text-[10px] font-bold text-white xl:hidden">
+                    <motion.span
+                      initial={{ scale: 0.6, opacity: 0 }}
+                      animate={{ scale: 1, opacity: 1 }}
+                      transition={{ type: "spring", stiffness: 500, damping: 24 }}
+                      className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#B45309] px-1 text-[10px] font-bold text-white xl:hidden"
+                    >
                       {pendingApprovalCount}
-                    </span>
+                    </motion.span>
                   )}
                 </span>
 
-                <span className="xl:hidden">{item.shortLabel}</span>
-                <span className="hidden flex-1 truncate text-left xl:inline">
+                <span className="relative z-10 xl:hidden">{item.shortLabel}</span>
+                <span className="relative z-10 hidden flex-1 truncate text-left xl:inline">
                   {item.label}
                 </span>
 
                 {showBadge && (
-                  <span className="hidden rounded-full bg-[#FFFBEB] px-2 py-0.5 text-xs font-semibold text-[#B45309] ring-1 ring-[#F3DFAE] xl:inline-flex">
+                  <motion.span
+                    initial={{ scale: 0.7, opacity: 0 }}
+                    animate={{ scale: 1, opacity: 1 }}
+                    transition={{ type: "spring", stiffness: 500, damping: 24 }}
+                    className="relative z-10 hidden rounded-full bg-[#FFFBEB] px-2 py-0.5 text-xs font-semibold text-[#B45309] ring-1 ring-[#F3DFAE] xl:inline-flex"
+                  >
                     {pendingApprovalCount}
-                  </span>
+                  </motion.span>
                 )}
               </button>
             );
@@ -231,11 +253,14 @@ export function AppShell({
         <div className="mx-auto flex w-full max-w-[1280px] flex-1 flex-col gap-4 px-4 pb-24 pt-4 md:px-6 md:pb-8 md:pt-5 xl:px-8">
           {/* Top Breadcrumb + Integration Health Strip */}
           <div className="flex flex-wrap items-center justify-between gap-2 text-[13px]">
-            <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-[#6B645E]">
+            <nav
+              aria-label="Breadcrumb"
+              className="flex items-center gap-1.5 text-[#6B645E]"
+            >
               <button
                 type="button"
                 onClick={() => onNavigate("command-center")}
-                className="hover:text-[#1C1917]"
+                className="transition-colors hover:text-[#1C1917]"
               >
                 Beranda
               </button>
@@ -262,10 +287,7 @@ export function AppShell({
               />
               <HealthDot label="Resend" ok={Boolean(health?.resend_ready)} />
               {health?.whatsapp_ready !== undefined && (
-                <HealthDot
-                  label="WA"
-                  ok={Boolean(health?.whatsapp_ready)}
-                />
+                <HealthDot label="WA" ok={Boolean(health?.whatsapp_ready)} />
               )}
             </div>
           </div>
@@ -278,7 +300,7 @@ export function AppShell({
       {/* Mobile Fixed Bottom Tab Bar (< md) */}
       <nav
         aria-label="Navigasi bawah"
-        className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-[#ECE8E4] bg-white px-1 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-1.5 shadow-[0_-4px_16px_rgba(28,25,23,0.06)] md:hidden"
+        className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-[#ECE8E4] bg-white/95 px-1 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-1.5 shadow-[0_-4px_16px_rgba(28,25,23,0.06)] backdrop-blur-xs md:hidden"
       >
         {NAV_ITEMS.map((item) => {
           const Icon = item.icon;
@@ -297,15 +319,17 @@ export function AppShell({
                 active ? "font-semibold text-[#1D4ED8]" : "text-[#6B645E]"
               )}
             >
-              <span
-                className={cn(
-                  "relative inline-flex items-center justify-center rounded-full px-3 py-1",
-                  active && "bg-[#EFF6FF]"
+              <span className="relative inline-flex items-center justify-center rounded-full px-3 py-1">
+                {active && (
+                  <motion.span
+                    layoutId="mobile-active-pill"
+                    transition={{ type: "spring", stiffness: 460, damping: 35 }}
+                    className="absolute inset-0 rounded-full bg-[#EFF6FF]"
+                  />
                 )}
-              >
-                <Icon className="h-[18px] w-[18px]" />
+                <Icon className="relative z-10 h-[18px] w-[18px]" />
                 {showBadge && (
-                  <span className="absolute right-1 top-0 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#B45309] px-1 text-[10px] font-bold text-white">
+                  <span className="absolute right-1 top-0 z-20 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#B45309] px-1 text-[10px] font-bold text-white">
                     {pendingApprovalCount}
                   </span>
                 )}
@@ -331,7 +355,7 @@ function HealthDot({
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-medium",
+        "inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-medium transition-colors",
         ok
           ? "bg-[#ECFDF5] text-[#047857] ring-1 ring-[#BFE8D6]"
           : error

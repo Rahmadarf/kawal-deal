@@ -1,5 +1,6 @@
-import type { ButtonHTMLAttributes, ReactNode } from "react";
-import { cn } from "@/lib/utils";
+import { useEffect, useId, useState, type ButtonHTMLAttributes, type ReactNode } from "react";
+import { animate, motion } from "framer-motion";
+import { cn, formatIDR } from "@/lib/utils";
 
 type ButtonVariant = "primary" | "secondary" | "danger-outline" | "ghost";
 type ButtonSize = "md" | "sm";
@@ -19,11 +20,11 @@ export function Button({
     <button
       {...props}
       className={cn(
-        "inline-flex items-center justify-center gap-2 rounded-lg font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2563EB] disabled:opacity-50",
+        "inline-flex items-center justify-center gap-2 rounded-lg font-semibold transition-[background-color,border-color,color,transform,box-shadow] duration-150 active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2563EB] disabled:opacity-50 disabled:active:scale-100",
         size === "md" && "min-h-[40px] px-4 text-sm",
         size === "sm" && "min-h-[32px] px-3 text-[13px]",
         variant === "primary" &&
-          "bg-[#1D4ED8] text-white hover:bg-[#1E40AF] border border-transparent",
+          "bg-[#1D4ED8] text-white hover:bg-[#1E40AF] border border-transparent shadow-[0_1px_2px_rgba(29,78,216,0.2)] hover:shadow-[0_4px_12px_rgba(29,78,216,0.22)]",
         variant === "secondary" &&
           "bg-white text-[#1C1917] border border-[#DAD5CF] hover:bg-[#F5F3F0]",
         variant === "danger-outline" &&
@@ -88,6 +89,8 @@ export function SegmentedTabs<T extends string>({
   onChange: (value: T) => void;
   className?: string;
 }) {
+  const layoutGroupId = useId();
+
   return (
     <div
       role="tablist"
@@ -106,17 +109,24 @@ export function SegmentedTabs<T extends string>({
             aria-selected={active}
             onClick={() => onChange(opt.value)}
             className={cn(
-              "inline-flex min-h-[32px] items-center gap-1.5 rounded-md px-3 py-1 text-[13px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2563EB]",
+              "relative inline-flex min-h-[32px] items-center gap-1.5 rounded-md px-3 py-1 text-[13px] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2563EB]",
               active
-                ? "bg-white font-semibold text-[#1D4ED8] shadow-[0_1px_2px_rgba(28,25,23,0.06)]"
-                : "text-[#6B645E] hover:text-[#1C1917]"
+                ? "font-semibold text-[#1D4ED8]"
+                : "font-medium text-[#6B645E] hover:text-[#1C1917]"
             )}
           >
-            <span>{opt.label}</span>
+            {active && (
+              <motion.span
+                layoutId={`seg-tab-${layoutGroupId}`}
+                transition={{ type: "spring", stiffness: 480, damping: 36 }}
+                className="absolute inset-0 rounded-md bg-white shadow-[0_1px_2px_rgba(28,25,23,0.07)]"
+              />
+            )}
+            <span className="relative z-10">{opt.label}</span>
             {opt.count !== undefined && (
               <span
                 className={cn(
-                  "text-xs tabular-nums",
+                  "relative z-10 text-xs tabular-nums",
                   active ? "text-[#1D4ED8]" : "text-[#6B645E]"
                 )}
               >
@@ -130,6 +140,28 @@ export function SegmentedTabs<T extends string>({
   );
 }
 
+export function AnimatedIDR({
+  value,
+  className,
+}: {
+  value: number;
+  className?: string;
+}) {
+  const [display, setDisplay] = useState(value);
+
+  useEffect(() => {
+    const controls = animate(display, value, {
+      duration: 0.45,
+      ease: [0.22, 1, 0.36, 1],
+      onUpdate: (latest) => setDisplay(Math.round(latest)),
+    });
+    return () => controls.stop();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [value]);
+
+  return <span className={cn("tabular-nums", className)}>{formatIDR(display)}</span>;
+}
+
 export function EmptyState({
   title,
   description,
@@ -140,14 +172,21 @@ export function EmptyState({
   action?: ReactNode;
 }) {
   return (
-    <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-[#DAD5CF] bg-white px-6 py-10 text-center">
-      <p className="text-sm font-semibold text-[#1C1917]">{title}</p>
+    <motion.div
+      initial={{ opacity: 0, y: 6 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
+      className="flex flex-col items-center justify-center rounded-xl border border-dashed border-[#DAD5CF] bg-white px-6 py-10 text-center"
+    >
+      <p className="font-display text-sm font-semibold text-[#1C1917]">
+        {title}
+      </p>
       {description && (
         <p className="mt-1 max-w-md text-[13px] text-[#6B645E]">
           {description}
         </p>
       )}
       {action && <div className="mt-4">{action}</div>}
-    </div>
+    </motion.div>
   );
 }
