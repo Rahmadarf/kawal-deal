@@ -32,6 +32,21 @@ func ToolDefinitions() []openai.ChatCompletionToolParam {
 		},
 		{
 			Function: shared.FunctionDefinitionParam{
+				Name:        "search_clients",
+				Description: openai.String("Mencari data kontak klien (nama, perusahaan, email, nomor WhatsApp) di database PostgreSQL. Panggil tool ini saat pengguna menanyakan kontak klien atau menyebut nama klien tanpa mencantumkan email/nomor WA. Kosongkan query untuk melihat semua klien."),
+				Parameters: shared.FunctionParameters{
+					"type": "object",
+					"properties": map[string]any{
+						"query": map[string]any{
+							"type":        "string",
+							"description": "Kata kunci nama, perusahaan, atau email klien (opsional; kosongkan untuk menampilkan semua klien).",
+						},
+					},
+				},
+			},
+		},
+		{
+			Function: shared.FunctionDefinitionParam{
 				Name:        "list_overdue_invoices",
 				Description: openai.String("Mengambil daftar invoice yang mendekati atau melewati tanggal jatuh tempo (overdue) dari database."),
 				Parameters: shared.FunctionParameters{

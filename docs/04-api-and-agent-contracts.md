@@ -100,6 +100,7 @@ Seluruh *tool* didaftarkan di [`backend/internal/agent/tools.go`](../backend/int
 | Tool | Input | Output |
 |------|-------|--------|
 | `get_rate_cards` | `{}` | Array layanan, unit, `rate_idr`, dan deskripsi dari PostgreSQL |
+| `search_clients` | `{ "query"?: "..." }` | Mencari data kontak klien (`name`, `company`, `email`, `phone`) di PostgreSQL berdasarkan nama/perusahaan/email (kosongkan `query` untuk semua klien) |
 | `list_overdue_invoices` | `{}` | Array invoice `unpaid`/`overdue` dengan `due_date <= CURRENT_DATE + 2 days` beserta `days_overdue` dan `payment_url` |
 | `draft_project_plan` | `client_name`, `client_email`, `project_title`, `brief_summary`, `total_idr`, `milestones[]` | Konfirmasi draft tersimpan |
 

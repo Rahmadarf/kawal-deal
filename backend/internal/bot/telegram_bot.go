@@ -32,6 +32,14 @@ func NewTelegramRunner(tg *services.TelegramService, db *pgxpool.Pool, orch *age
 		_ = tg.SendApprovalCard(context.Background(), 0, req.ID, req.Title, summary)
 	}
 
+	// Hook: push direct text answers (e.g. client contact lookup) back to Telegram when triggered from Telegram.
+	orch.OnRunCompleted = func(run models.AgentRun, finalText string) {
+		if !tg.IsConfigured() || run.TriggerType != "telegram" {
+			return
+		}
+		_ = tg.SendMessage(context.Background(), 0, finalText)
+	}
+
 	return r
 }
 
@@ -73,7 +81,7 @@ func (r *TelegramRunner) handleMessage(ctx context.Context, msg *services.Telegr
 
 	default:
 		_ = r.tg.SendMessage(ctx, chatID, "Agen KawalDeal sedang menganalisis instruksi Anda (task decomposition & tool calling)...")
-		_, err := r.orch.StartRun(ctx, handlers.DemoUserID, "brief_intake", text)
+		_, err := r.orch.StartRun(ctx, handlers.DemoUserID, "telegram", text)
 		if err != nil {
 			_ = r.tg.SendMessage(ctx, chatID, "Gagal menjalankan agen: "+err.Error())
 		}
