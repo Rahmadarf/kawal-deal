@@ -172,7 +172,7 @@ export function OnboardingPage({
   const [step, setStep] = useState(1);
   const [direction, setDirection] = useState(1);
 
-  const [profession, setProfession] = useState("");
+  const [professions, setProfessions] = useState<string[]>([]);
   const [customProfession, setCustomProfession] = useState("");
 
   const [weeklyClients, setWeeklyClients] = useState("");
@@ -182,21 +182,41 @@ export function OnboardingPage({
   const [customRateIDR, setCustomRateIDR] = useState(0);
   const [saveToRateCard, setSaveToRateCard] = useState(true);
 
-  const [primaryGoal, setPrimaryGoal] = useState("");
+  const [primaryGoals, setPrimaryGoals] = useState<string[]>([]);
+  const [customGoal, setCustomGoal] = useState("");
   const [isSaving, setIsSaving] = useState(false);
 
-  const resolvedProfession = customProfession.trim() || profession;
+  const toggleItem = (
+    list: string[],
+    setList: React.Dispatch<React.SetStateAction<string[]>>,
+    id: string
+  ) => {
+    setList(list.includes(id) ? list.filter((x) => x !== id) : [...list, id]);
+  };
+
+  const allProfessions = [
+    ...professions,
+    ...(customProfession.trim() ? [customProfession.trim()] : []),
+  ];
+  const resolvedProfession = allProfessions.join(", ");
+
   const resolvedClients = customClients.trim()
     ? `${customClients.trim()} klien/minggu`
     : weeklyClients;
   const resolvedPrice =
     customRateIDR > 0 ? formatIDR(customRateIDR) : priceRange;
 
+  const allGoals = [
+    ...primaryGoals,
+    ...(customGoal.trim() ? [customGoal.trim()] : []),
+  ];
+  const resolvedGoals = allGoals.join(", ");
+
   const canContinue =
-    (step === 1 && resolvedProfession.length > 0) ||
+    (step === 1 && allProfessions.length > 0) ||
     (step === 2 && resolvedClients.length > 0) ||
     (step === 3 && resolvedPrice.length > 0) ||
-    (step === 4 && primaryGoal.length > 0);
+    (step === 4 && allGoals.length > 0);
 
   const goNext = () => {
     if (!canContinue) return;
@@ -218,7 +238,7 @@ export function OnboardingPage({
       weeklyClients: resolvedClients,
       priceRange: resolvedPrice,
       customRateIDR: customRateIDR > 0 ? customRateIDR : undefined,
-      primaryGoal,
+      primaryGoal: resolvedGoals,
       completedAt: new Date().toISOString(),
     };
 
@@ -307,23 +327,21 @@ export function OnboardingPage({
                   Apa bidang pekerjaan atau jasa utamamu?
                 </h1>
                 <p className="mt-1.5 text-sm text-[#6B645E]">
-                  Pilih salah satu rekomendasi di bawah atau tulis sendiri
-                  bidang kerjamu agar AI menyesuaikan gaya penawaran.
+                  Kamu bisa <strong>pilih lebih dari satu</strong> rekomendasi
+                  di bawah, atau tambahkan bidang kerjamu sendiri.
                 </p>
 
                 <div className="mt-6 grid gap-3 sm:grid-cols-2">
                   {PROFESSION_OPTIONS.map((opt) => {
                     const Icon = opt.icon;
-                    const selected =
-                      !customProfession.trim() && profession === opt.id;
+                    const selected = professions.includes(opt.id);
                     return (
                       <button
                         key={opt.id}
                         type="button"
-                        onClick={() => {
-                          setProfession(opt.id);
-                          setCustomProfession("");
-                        }}
+                        onClick={() =>
+                          toggleItem(professions, setProfessions, opt.id)
+                        }
                         className={cn(
                           "group flex items-start gap-3 rounded-xl border p-4 text-left transition-all duration-150 active:scale-[0.99]",
                           selected
@@ -359,19 +377,16 @@ export function OnboardingPage({
                   })}
                 </div>
 
-                {/* Custom Profession Input */}
+                {/* Custom Profession Input (additive, does not clear selected cards) */}
                 <div className="mt-4">
                   <label className="mb-1.5 flex items-center gap-1.5 text-xs font-medium text-[#6B645E]">
                     <Briefcase className="h-3.5 w-3.5" />
-                    Atau tulis bidang pekerjaan lainnya:
+                    Tambahkan bidang pekerjaan lainnya (opsional):
                   </label>
                   <input
                     type="text"
                     value={customProfession}
-                    onChange={(e) => {
-                      setCustomProfession(e.target.value);
-                      if (e.target.value.trim()) setProfession("");
-                    }}
+                    onChange={(e) => setCustomProfession(e.target.value)}
                     placeholder="Contoh: Fotografer Produk, 3D Artist, Arsitek Freelance..."
                     className="kd-input h-10 w-full px-3.5 text-sm"
                   />
@@ -544,19 +559,21 @@ export function OnboardingPage({
                   Apa yang paling ingin kamu otomatiskan duluan?
                 </h1>
                 <p className="mt-1.5 text-sm text-[#6B645E]">
-                  Semua fitur tetap tersedia di dashboard—ini hanya menentukan
-                  rekomendasi alur awalmu.
+                  Kamu bisa <strong>pilih lebih dari satu</strong> prioritas
+                  atau tulis kebutuhan khususmu sendiri.
                 </p>
 
                 <div className="mt-6 grid gap-3 sm:grid-cols-2">
                   {GOAL_OPTIONS.map((opt) => {
                     const Icon = opt.icon;
-                    const selected = primaryGoal === opt.id;
+                    const selected = primaryGoals.includes(opt.id);
                     return (
                       <button
                         key={opt.id}
                         type="button"
-                        onClick={() => setPrimaryGoal(opt.id)}
+                        onClick={() =>
+                          toggleItem(primaryGoals, setPrimaryGoals, opt.id)
+                        }
                         className={cn(
                           "group flex items-start gap-3 rounded-xl border p-4 text-left transition-all duration-150 active:scale-[0.99]",
                           selected
@@ -590,6 +607,20 @@ export function OnboardingPage({
                       </button>
                     );
                   })}
+                </div>
+
+                {/* Custom Automation Goal */}
+                <div className="mt-4">
+                  <label className="mb-1.5 block text-xs font-medium text-[#6B645E]">
+                    Tambahkan kebutuhan otomasi lainnya (opsional):
+                  </label>
+                  <input
+                    type="text"
+                    value={customGoal}
+                    onChange={(e) => setCustomGoal(e.target.value)}
+                    placeholder="Contoh: Tagihan rutin retainer bulanan ke 5 klien sekaligus..."
+                    className="kd-input h-10 w-full px-3.5 text-sm"
+                  />
                 </div>
 
                 {/* Live Summary Preview before entering Dashboard */}
