@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { toast } from "sonner";
 import { Check, Copy, ExternalLink, FileText, Plus, Search } from "lucide-react";
 import { api, type Invoice } from "@/lib/api";
 import {
@@ -9,6 +10,7 @@ import {
   getDaysDeltaFromToday,
 } from "@/lib/utils";
 import {
+  AnimatedIDR,
   Button,
   EmptyState,
   SegmentedTabs,
@@ -81,6 +83,9 @@ export function InvoicesPage({
     try {
       await navigator.clipboard.writeText(inv.payment_url);
       setCopiedId(inv.id);
+      toast.success("Link pembayaran tersalin", {
+        description: `Tautan Midtrans untuk ${inv.invoice_number} siap dikirim.`,
+      });
       setTimeout(() => setCopiedId((prev) => (prev === inv.id ? null : prev)), 2000);
     } catch {
       window.open(inv.payment_url, "_blank", "noopener,noreferrer");
@@ -101,41 +106,41 @@ export function InvoicesPage({
 
       {/* 3-Column KPI Grid */}
       <section className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <div className="rounded-xl border border-[#ECE8E4] bg-white px-[18px] py-3.5">
+        <div className="kd-card-hover rounded-xl border border-[#ECE8E4] bg-white px-[18px] py-3.5">
           <div className="text-[13px] font-medium text-[#6B645E]">
             Sudah dibayar
           </div>
-          <div className="mt-1 text-2xl font-semibold text-[#1C1917] tabular-nums">
-            {formatIDR(kpi.paidSum)}
+          <div className="font-display mt-1 text-2xl font-semibold text-[#1C1917] tabular-nums">
+            <AnimatedIDR value={kpi.paidSum} />
           </div>
           <div className="mt-1 text-xs text-[#6B645E]">
             {kpi.paidCount} invoice
           </div>
         </div>
 
-        <div className="rounded-xl border border-[#ECE8E4] bg-white px-[18px] py-3.5">
+        <div className="kd-card-hover rounded-xl border border-[#ECE8E4] bg-white px-[18px] py-3.5">
           <div className="text-[13px] font-medium text-[#6B645E]">
             Menunggu bayar
           </div>
-          <div className="mt-1 text-2xl font-semibold text-[#1C1917] tabular-nums">
-            {formatIDR(kpi.unpaidSum)}
+          <div className="font-display mt-1 text-2xl font-semibold text-[#1C1917] tabular-nums">
+            <AnimatedIDR value={kpi.unpaidSum} />
           </div>
           <div className="mt-1 text-xs text-[#6B645E]">
             {kpi.unpaidCount} invoice aktif
           </div>
         </div>
 
-        <div className="rounded-xl border border-[#ECE8E4] bg-white px-[18px] py-3.5">
+        <div className="kd-card-hover rounded-xl border border-[#ECE8E4] bg-white px-[18px] py-3.5">
           <div className="text-[13px] font-medium text-[#6B645E]">
             Jatuh tempo
           </div>
           <div
             className={cn(
-              "mt-1 text-2xl font-semibold tabular-nums",
+              "font-display mt-1 text-2xl font-semibold tabular-nums",
               kpi.overdueCount > 0 ? "text-[#B91C1C]" : "text-[#1C1917]"
             )}
           >
-            {formatIDR(kpi.overdueSum)}
+            <AnimatedIDR value={kpi.overdueSum} />
           </div>
           <div
             className={cn(
