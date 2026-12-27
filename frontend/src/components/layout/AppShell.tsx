@@ -158,6 +158,14 @@ export function AppShell({
     }
   };
 
+  // Dynamic icon scale responds smoothly as user resizes or collapses sidebar
+  const widthRatio = isCollapsed
+    ? 1.12
+    : 0.96 +
+      ((sidebarWidth - MIN_EXPANDED_WIDTH) /
+        (MAX_SIDEBAR_WIDTH - MIN_EXPANDED_WIDTH)) *
+        0.14;
+
   const integrations = [
     { label: "Backend Go", ok: health?.status === "ok" },
     { label: "Supabase DB", ok: health?.database === "connected" },
@@ -188,7 +196,7 @@ export function AppShell({
         </button>
         <div className="flex items-center gap-2">
           <div
-            className="flex h-8 w-8 items-center justify-center rounded-full bg-[#1D4ED8] text-xs font-semibold text-white"
+            className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#1D4ED8] text-xs font-semibold text-white"
             title={userName}
           >
             KS
@@ -211,7 +219,7 @@ export function AppShell({
         className={cn(
           "relative hidden shrink-0 flex-col border-r border-[#ECE8E4] bg-white md:sticky md:top-0 md:flex md:h-screen",
           isCollapsed ? "items-center px-2 py-4" : "items-stretch px-4 py-5",
-          !isResizing && "transition-[width] duration-150 ease-out"
+          !isResizing && "transition-[width] duration-200 ease-out"
         )}
       >
         {/* Brand Block */}
@@ -223,29 +231,41 @@ export function AppShell({
             isCollapsed && "justify-center"
           )}
         >
-          <img
+          <motion.img
+            layout
             src="/logo.svg"
             alt="KawalDeal"
-            className="h-8 w-8 shrink-0 transition-transform duration-200 group-hover:scale-105"
+            animate={{ scale: isCollapsed ? 1.06 : 1 }}
+            transition={{ type: "spring", stiffness: 380, damping: 28 }}
+            className="h-8 w-8 shrink-0"
           />
-          {!isCollapsed && (
-            <div className="min-w-0">
-              <div className="font-display truncate text-base font-bold leading-tight tracking-tight text-[#1C1917]">
-                KawalDeal
-              </div>
-              <div className="truncate text-xs text-[#6B645E]">
-                Back-office AI untuk freelancer
-              </div>
-            </div>
-          )}
+          <AnimatePresence initial={false}>
+            {!isCollapsed && (
+              <motion.div
+                key="brand-text"
+                initial={{ opacity: 0, x: -6 }}
+                animate={{ opacity: 1, x: 0 }}
+                exit={{ opacity: 0, x: -6 }}
+                transition={{ duration: 0.16 }}
+                className="min-w-0"
+              >
+                <div className="font-display truncate text-base font-bold leading-tight tracking-tight text-[#1C1917]">
+                  KawalDeal
+                </div>
+                <div className="truncate text-xs text-[#6B645E]">
+                  Back-office AI untuk freelancer
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
         </button>
 
-        {/* Navigation Links */}
+        {/* Navigation Links with Animated Icons on Resize/Collapse */}
         <nav
           aria-label="Navigasi utama"
           className="mt-6 flex flex-1 flex-col gap-1 overflow-y-auto"
         >
-          {NAV_ITEMS.map((item) => {
+          {NAV_ITEMS.map((item, idx) => {
             const Icon = item.icon;
             const active = activePage === item.id;
             const showBadge =
@@ -270,52 +290,72 @@ export function AppShell({
               >
                 {active && (
                   <motion.span
-                    layoutId="sidebar-active-pill"
+                    layoutId="sidebar-active-indicator"
                     transition={{ type: "spring", stiffness: 460, damping: 35 }}
                     className="absolute inset-0 rounded-lg bg-[#EFF6FF]"
                   />
                 )}
 
-                <span className="relative z-10 inline-flex items-center justify-center">
+                <motion.span
+                  layout
+                  animate={{
+                    scale: widthRatio,
+                    rotate: isResizing ? (isCollapsed ? -4 : 0) : 0,
+                  }}
+                  transition={{
+                    type: "spring",
+                    stiffness: 420,
+                    damping: 26,
+                    delay: isResizing ? 0 : idx * 0.015,
+                  }}
+                  whileHover={{ scale: widthRatio * 1.08 }}
+                  className="relative z-10 inline-flex items-center justify-center"
+                >
                   <Icon
                     className={cn(
-                      "h-[18px] w-[18px] shrink-0 transition-transform duration-150 group-hover:scale-105",
+                      "h-[18px] w-[18px] shrink-0 transition-colors",
                       active
                         ? "text-[#1D4ED8]"
                         : "text-[#6B645E] group-hover:text-[#1C1917]"
                     )}
                   />
                   {showBadge && isCollapsed && (
-                    <motion.span
-                      initial={{ scale: 0.6, opacity: 0 }}
-                      animate={{ scale: 1, opacity: 1 }}
-                      transition={{ type: "spring", stiffness: 500, damping: 24 }}
-                      className="absolute -right-2 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#B45309] px-1 text-[10px] font-bold text-white"
-                    >
+                    <span className="absolute -right-2 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded bg-[#B45309] px-1 text-[10px] font-bold text-white">
                       {pendingApprovalCount}
+                    </span>
+                  )}
+                </motion.span>
+
+                <AnimatePresence mode="wait" initial={false}>
+                  {isCollapsed ? (
+                    <motion.span
+                      key="short"
+                      initial={{ opacity: 0, y: 2 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: -2 }}
+                      transition={{ duration: 0.14 }}
+                      className="relative z-10 truncate"
+                    >
+                      {item.shortLabel}
+                    </motion.span>
+                  ) : (
+                    <motion.span
+                      key="full"
+                      initial={{ opacity: 0, x: -4 }}
+                      animate={{ opacity: 1, x: 0 }}
+                      exit={{ opacity: 0, x: -4 }}
+                      transition={{ duration: 0.14 }}
+                      className="relative z-10 flex-1 truncate text-left"
+                    >
+                      {item.label}
                     </motion.span>
                   )}
-                </span>
-
-                {isCollapsed ? (
-                  <span className="relative z-10 truncate">
-                    {item.shortLabel}
-                  </span>
-                ) : (
-                  <span className="relative z-10 flex-1 truncate text-left">
-                    {item.label}
-                  </span>
-                )}
+                </AnimatePresence>
 
                 {showBadge && !isCollapsed && (
-                  <motion.span
-                    initial={{ scale: 0.7, opacity: 0 }}
-                    animate={{ scale: 1, opacity: 1 }}
-                    transition={{ type: "spring", stiffness: 500, damping: 24 }}
-                    className="relative z-10 inline-flex rounded-full bg-[#FFFBEB] px-2 py-0.5 text-xs font-semibold text-[#B45309] ring-1 ring-[#F3DFAE]"
-                  >
+                  <span className="relative z-10 text-xs font-bold text-[#B45309] tabular-nums">
                     {pendingApprovalCount}
-                  </motion.span>
+                  </span>
                 )}
               </button>
             );
@@ -331,30 +371,47 @@ export function AppShell({
             )}
           >
             <div className="flex min-w-0 items-center gap-2.5">
-              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#1D4ED8] text-xs font-semibold text-white">
+              <motion.div
+                layout
+                animate={{ scale: isCollapsed ? 1.05 : 1 }}
+                transition={{ type: "spring", stiffness: 400, damping: 28 }}
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#1D4ED8] text-xs font-semibold text-white"
+              >
                 KS
-              </div>
-              {!isCollapsed && (
-                <div className="min-w-0">
-                  <div className="truncate text-[13px] font-semibold text-[#1C1917]">
-                    {userName}
-                  </div>
-                  <div className="truncate text-xs text-[#6B645E]">
-                    {userEmail}
-                  </div>
-                </div>
-              )}
+              </motion.div>
+              <AnimatePresence initial={false}>
+                {!isCollapsed && (
+                  <motion.div
+                    key="user-info"
+                    initial={{ opacity: 0, x: -4 }}
+                    animate={{ opacity: 1, x: 0 }}
+                    exit={{ opacity: 0, x: -4 }}
+                    transition={{ duration: 0.14 }}
+                    className="min-w-0"
+                  >
+                    <div className="truncate text-[13px] font-semibold text-[#1C1917]">
+                      {userName}
+                    </div>
+                    <div className="truncate text-xs text-[#6B645E]">
+                      {userEmail}
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
             </div>
 
-            <button
+            <motion.button
+              layout
               type="button"
               onClick={onLogout}
+              whileHover={{ scale: 1.06 }}
+              whileTap={{ scale: 0.94 }}
               title="Keluar (Log out)"
               aria-label="Keluar"
               className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[#6B645E] transition-colors hover:bg-[#FEF2F2] hover:text-[#B91C1C]"
             >
               <LogOut className="h-4 w-4" />
-            </button>
+            </motion.button>
           </div>
         </div>
 
@@ -385,7 +442,7 @@ export function AppShell({
       {/* Main Content Area */}
       <div className="flex min-w-0 flex-1 flex-col">
         <div className="mx-auto flex w-full max-w-[1280px] flex-1 flex-col gap-4 px-4 pb-24 pt-4 md:px-6 md:pb-8 md:pt-5 xl:px-8">
-          {/* Top Breadcrumb + Compact Health Popover */}
+          {/* Top Breadcrumb + Clean Minimal Health Trigger (no pill) */}
           <div className="flex flex-wrap items-center justify-between gap-2 text-[13px]">
             <nav
               aria-label="Breadcrumb"
@@ -410,17 +467,17 @@ export function AppShell({
                 onClick={() => setHealthOpen((prev) => !prev)}
                 aria-expanded={healthOpen}
                 className={cn(
-                  "inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold transition-colors",
+                  "inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-semibold transition-colors hover:bg-[#F5F3F0]",
                   allOk
-                    ? "bg-[#ECFDF5] text-[#047857] ring-1 ring-[#BFE8D6] hover:bg-[#D1FAE5]"
+                    ? "text-[#047857]"
                     : healthError
-                    ? "bg-[#FEF2F2] text-[#B91C1C] ring-1 ring-[#F6CFCF]"
-                    : "bg-[#FFFBEB] text-[#B45309] ring-1 ring-[#F3DFAE]"
+                    ? "text-[#B91C1C]"
+                    : "text-[#B45309]"
                 )}
               >
                 <span
                   className={cn(
-                    "h-2 w-2 rounded-full",
+                    "h-2 w-2 rounded-xs",
                     allOk
                       ? "bg-[#047857]"
                       : healthError
@@ -469,13 +526,13 @@ export function AppShell({
                           <span className="text-[#6B645E]">{item.label}</span>
                           <span
                             className={cn(
-                              "inline-flex items-center gap-1 font-semibold",
+                              "inline-flex items-center gap-1.5 font-semibold",
                               item.ok ? "text-[#047857]" : "text-[#9CA3AF]"
                             )}
                           >
                             <span
                               className={cn(
-                                "h-1.5 w-1.5 rounded-full",
+                                "h-1.5 w-1.5 rounded-xs",
                                 item.ok ? "bg-[#047857]" : "bg-[#D1D5DB]"
                               )}
                             />
@@ -517,17 +574,17 @@ export function AppShell({
                 active ? "font-semibold text-[#1D4ED8]" : "text-[#6B645E]"
               )}
             >
-              <span className="relative inline-flex items-center justify-center rounded-full px-3 py-1">
+              <span className="relative inline-flex items-center justify-center rounded-md px-3 py-1">
                 {active && (
                   <motion.span
-                    layoutId="mobile-active-pill"
+                    layoutId="mobile-active-indicator"
                     transition={{ type: "spring", stiffness: 460, damping: 35 }}
-                    className="absolute inset-0 rounded-full bg-[#EFF6FF]"
+                    className="absolute inset-0 rounded-md bg-[#EFF6FF]"
                   />
                 )}
                 <Icon className="relative z-10 h-[18px] w-[18px]" />
                 {showBadge && (
-                  <span className="absolute right-1 top-0 z-20 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#B45309] px-1 text-[10px] font-bold text-white">
+                  <span className="absolute right-1 top-0 z-20 flex h-4 min-w-4 items-center justify-center rounded bg-[#B45309] px-1 text-[10px] font-bold text-white">
                     {pendingApprovalCount}
                   </span>
                 )}
