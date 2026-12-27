@@ -148,9 +148,12 @@ export function CommandCenterPage({
   };
 
   // Compute 4-step workflow bar state
+  const hasApprovalGateStep = steps.some(
+    (s) => s.step_type === "approval_gate"
+  );
   const currentStepIndex = isStreaming
     ? 2
-    : pendingApprovals.length > 0
+    : pendingApprovals.length > 0 || hasApprovalGateStep
     ? 3
     : executedApprovals.length > 0 && steps.length > 0
     ? 4
@@ -212,6 +215,17 @@ export function CommandCenterPage({
 
       {/* 4-Step Workflow Progress Bar */}
       <WorkflowProgressBar currentStep={currentStepIndex} />
+
+      {health && health.database !== "connected" && (
+        <div
+          role="alert"
+          className="rounded-xl border border-[#F3DFAE] bg-[#FFFBEB] px-4 py-3 text-[13px] text-[#B45309]"
+        >
+          <strong>Database Supabase belum tersambung:</strong> Backend Go sedang
+          berjalan dalam mode fallback. Kartu persetujuan (Approval Gate) dan
+          data master baru akan tampil setelah koneksi PostgreSQL aktif.
+        </div>
+      )}
 
       {/* Main 2-Column Workspace */}
       <section className="grid gap-4 lg:grid-cols-12">
