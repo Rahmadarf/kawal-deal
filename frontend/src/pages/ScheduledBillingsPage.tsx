@@ -13,6 +13,7 @@ import {
   Search,
   ShieldCheck,
   Trash2,
+  X,
 } from "lucide-react";
 import {
   api,
@@ -340,8 +341,11 @@ export function ScheduledBillingsPage() {
           </StatusChip>
         </div>
 
-        <Button variant="primary" onClick={() => setShowForm((prev) => !prev)}>
-          <Plus className="h-4 w-4" />
+        <Button
+          variant={showForm ? "secondary" : "primary"}
+          onClick={() => setShowForm((prev) => !prev)}
+        >
+          {showForm ? <X className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
           {showForm ? "Tutup form" : "Tambah jadwal tagihan"}
         </Button>
       </div>
