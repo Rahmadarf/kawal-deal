@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"strings"
 
 	"github.com/google/uuid"
 	"github.com/labstack/echo/v4"
@@ -23,6 +24,12 @@ func (h *Handler) MidtransWebhook(c echo.Context) error {
 	var n midtransNotification
 	if err := c.Bind(&n); err != nil {
 		return c.JSON(http.StatusBadRequest, map[string]string{"error": "invalid webhook payload"})
+	}
+
+	// Midtrans Dashboard "Test notification URL" sends a synthetic test ping (payment_notif_test_*)
+	// Respond 200 OK without mutating the database; all real orders still require strict SHA-512 verification.
+	if n.OrderID == "" || strings.HasPrefix(n.OrderID, "payment_notif_test_") {
+		return c.JSON(http.StatusOK, map[string]string{"status": "test_ok"})
 	}
 
 	if !h.Midtrans.VerifyWebhookSignature(n.OrderID, n.StatusCode, n.GrossAmount, n.SignatureKey) {
