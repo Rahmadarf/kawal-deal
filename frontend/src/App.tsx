@@ -16,6 +16,11 @@ import { RateCardsPage } from "@/pages/RateCardsPage";
 import { NotificationsPage } from "@/pages/NotificationsPage";
 import { LandingPage } from "@/pages/LandingPage";
 import { AuthPage, type AuthUser } from "@/pages/AuthPage";
+import {
+  OnboardingPage,
+  readOnboardingProfile,
+  type OnboardingProfile,
+} from "@/pages/OnboardingPage";
 import { AGENT_PRESETS } from "@/components/command-center/AgentCommandBox";
 
 const queryClient = new QueryClient({
@@ -28,7 +33,7 @@ const queryClient = new QueryClient({
   },
 });
 
-type AppScreen = "landing" | "auth" | "dashboard";
+type AppScreen = "landing" | "auth" | "onboarding" | "dashboard";
 
 const SESSION_KEY = "kawaldeal_session_user_v1";
 
@@ -43,9 +48,13 @@ function readSessionUser(): AuthUser | null {
 
 function KawalDealWorkspace({
   user,
+  onboardingProfile,
+  onEditOnboarding,
   onLogout,
 }: {
   user: AuthUser;
+  onboardingProfile: OnboardingProfile | null;
+  onEditOnboarding: () => void;
   onLogout: () => void;
 }) {
   const [activePage, setActivePage] = useState<NavPage>("command-center");
@@ -98,6 +107,8 @@ function KawalDealWorkspace({
           {activePage === "command-center" && (
             <CommandCenterPage
               health={health}
+              onboardingProfile={onboardingProfile}
+              onEditOnboarding={onEditOnboarding}
               prefilledPrompt={prefilledPrompt}
               onClearPrefill={() => setPrefilledPrompt(null)}
               onNavigateNotifications={() => setActivePage("notifications")}
@@ -140,6 +151,8 @@ function KawalDealWorkspace({
 
 function RootRouter() {
   const [user, setUser] = useState<AuthUser | null>(() => readSessionUser());
+  const [onboardingProfile, setOnboardingProfile] =
+    useState<OnboardingProfile | null>(() => readOnboardingProfile());
   const [screen, setScreen] = useState<AppScreen>(() =>
     readSessionUser() ? "dashboard" : "landing"
   );
@@ -152,7 +165,9 @@ function RootRouter() {
       // ignore storage errors
     }
     setUser(nextUser);
-    setScreen("dashboard");
+    const existingProfile = readOnboardingProfile();
+    setOnboardingProfile(existingProfile);
+    setScreen(existingProfile ? "dashboard" : "onboarding");
   };
 
   const handleEnterDemoDirect = async () => {
@@ -170,9 +185,6 @@ function RootRouter() {
         businessName: "KawalDeal Studio",
       });
     }
-    toast.success("Masuk ke Dashboard Demo", {
-      description: "KawalDeal Studio siap digunakan.",
-    });
   };
 
   const handleLogout = () => {
@@ -188,8 +200,29 @@ function RootRouter() {
     });
   };
 
+  if (screen === "onboarding" && user) {
+    return (
+      <OnboardingPage
+        userName={user.businessName}
+        onComplete={(profile) => {
+          setOnboardingProfile(profile);
+          queryClient.invalidateQueries({ queryKey: ["rate-cards"] });
+          setScreen("dashboard");
+        }}
+        onSkip={() => setScreen("dashboard")}
+      />
+    );
+  }
+
   if (screen === "dashboard" && user) {
-    return <KawalDealWorkspace user={user} onLogout={handleLogout} />;
+    return (
+      <KawalDealWorkspace
+        user={user}
+        onboardingProfile={onboardingProfile}
+        onEditOnboarding={() => setScreen("onboarding")}
+        onLogout={handleLogout}
+      />
+    );
   }
 
   if (screen === "auth") {

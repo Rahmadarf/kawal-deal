@@ -17,9 +17,12 @@ import {
   AgentCommandBox,
   type AgentPreset,
 } from "@/components/command-center/AgentCommandBox";
+import type { OnboardingProfile } from "@/pages/OnboardingPage";
 
 interface CommandCenterPageProps {
   health?: HealthResponse;
+  onboardingProfile?: OnboardingProfile | null;
+  onEditOnboarding?: () => void;
   prefilledPrompt?: { trigger: string; prompt: string } | null;
   onClearPrefill?: () => void;
   onNavigateNotifications: () => void;
@@ -27,6 +30,8 @@ interface CommandCenterPageProps {
 
 export function CommandCenterPage({
   health,
+  onboardingProfile,
+  onEditOnboarding,
   prefilledPrompt,
   onClearPrefill,
   onNavigateNotifications,
@@ -171,7 +176,30 @@ export function CommandCenterPage({
             Command Center
           </h1>
           <p className="mt-0.5 text-[13px] text-[#6B645E]">
-            Pantau arus kas, jalankan agen AI, dan setujui aksi klien dari satu layar.
+            {onboardingProfile ? (
+              <>
+                <span className="font-medium text-[#1C1917]">
+                  {onboardingProfile.profession}
+                </span>{" "}
+                • {onboardingProfile.weeklyClients} • Tarif{" "}
+                {onboardingProfile.priceRange}
+                {onEditOnboarding && (
+                  <>
+                    {" "}
+                    —{" "}
+                    <button
+                      type="button"
+                      onClick={onEditOnboarding}
+                      className="font-medium text-[#1D4ED8] hover:underline"
+                    >
+                      Ubah profil
+                    </button>
+                  </>
+                )}
+              </>
+            ) : (
+              "Pantau arus kas, jalankan agen AI, dan setujui aksi klien dari satu layar."
+            )}
           </p>
         </div>
       </div>
