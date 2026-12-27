@@ -6,8 +6,10 @@ import { api, type NotificationLog } from "@/lib/api";
 import { cn, formatDateTimeWIB } from "@/lib/utils";
 import {
   EmptyState,
+  ErrorState,
   SegmentedTabs,
   StatusChip,
+  TableSkeleton,
 } from "@/components/ui/primitives";
 
 type ChannelFilter = "all" | "email" | "whatsapp";
@@ -19,7 +21,13 @@ export function NotificationsPage() {
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
-  const { data: logs = [], isLoading } = useQuery({
+  const {
+    data: logs = [],
+    isLoading,
+    isError,
+    isFetching,
+    refetch,
+  } = useQuery({
     queryKey: ["notifications"],
     queryFn: () => api.listNotifications(),
   });
@@ -110,9 +118,13 @@ export function NotificationsPage() {
       </div>
 
       {isLoading ? (
-        <div className="rounded-xl border border-[#ECE8E4] bg-white p-6 text-center text-[13px] text-[#6B645E]">
-          Memuat riwayat notifikasi...
-        </div>
+        <TableSkeleton rows={4} cols={4} />
+      ) : isError ? (
+        <ErrorState
+          title="Gagal memuat riwayat notifikasi"
+          onRetry={() => refetch()}
+          isRetrying={isFetching}
+        />
       ) : filtered.length === 0 ? (
         <EmptyState
           title="Tidak ada notifikasi yang cocok"

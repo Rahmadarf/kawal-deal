@@ -14,7 +14,9 @@ import {
   Button,
   CurrencyInput,
   EmptyState,
+  ErrorState,
   SegmentedTabs,
+  TableSkeleton,
 } from "@/components/ui/primitives";
 
 type TabKey = "rate-cards" | "clients";
@@ -39,7 +41,13 @@ export function RateCardsPage() {
   const [description, setDescription] = useState("");
   const [formError, setFormError] = useState<string | null>(null);
 
-  const { data: rateCards = [], isLoading: loadingRates } = useQuery({
+  const {
+    data: rateCards = [],
+    isLoading: loadingRates,
+    isError: errorRates,
+    isFetching: fetchingRates,
+    refetch: refetchRates,
+  } = useQuery({
     queryKey: ["rate-cards"],
     queryFn: api.listRateCards,
   });
@@ -341,9 +349,13 @@ export function RateCardsPage() {
       {/* Tab 1: Rate Card Table */}
       {tab === "rate-cards" ? (
         loadingRates ? (
-          <div className="rounded-xl border border-[#ECE8E4] bg-white p-6 text-center text-[13px] text-[#6B645E]">
-            Memuat daftar rate card...
-          </div>
+          <TableSkeleton rows={4} cols={5} />
+        ) : errorRates ? (
+          <ErrorState
+            title="Gagal memuat daftar rate card"
+            onRetry={() => refetchRates()}
+            isRetrying={fetchingRates}
+          />
         ) : filteredRates.length === 0 ? (
           <EmptyState
             title="Belum ada rate card"
