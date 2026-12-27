@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+	"sync"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -14,14 +15,26 @@ import (
 	"kawaldeal-backend/internal/services"
 )
 
+const maxChatHistoryTurns = 6
+
 type TelegramRunner struct {
 	tg   *services.TelegramService
 	db   *pgxpool.Pool
 	orch *agent.Orchestrator
+
+	mu        sync.Mutex
+	history   map[int64][]agent.ChatTurn
+	runChatID map[string]int64
 }
 
 func NewTelegramRunner(tg *services.TelegramService, db *pgxpool.Pool, orch *agent.Orchestrator) *TelegramRunner {
-	r := &TelegramRunner{tg: tg, db: db, orch: orch}
+	r := &TelegramRunner{
+		tg:        tg,
+		db:        db,
+		orch:      orch,
+		history:   make(map[int64][]agent.ChatTurn),
+		runChatID: make(map[string]int64),
+	}
 
 	// Hook: push interactive Approval Gate card to freelancer's Telegram whenever any agent run pauses.
 	orch.OnApprovalCreated = func(req models.ApprovalRequest) {
@@ -29,18 +42,78 @@ func NewTelegramRunner(tg *services.TelegramService, db *pgxpool.Pool, orch *age
 			return
 		}
 		summary := formatApprovalSummary(req)
-		_ = tg.SendApprovalCard(context.Background(), 0, req.ID, req.Title, summary)
+		chatID := r.popRunChat(req.RunID)
+		if chatID != 0 {
+			r.appendHistory(chatID, "assistant", fmt.Sprintf("Permintaan persetujuan (%s) sudah dikirim ke Approval Gate:\n%s", req.ToolName, summary))
+		}
+		_ = tg.SendApprovalCard(context.Background(), chatID, req.ID, req.Title, summary)
 	}
 
-	// Hook: push direct text answers (e.g. client contact lookup) back to Telegram when triggered from Telegram.
+	// Hook: push direct text answers (e.g. client contact or billing status lookup) back to Telegram when triggered from Telegram.
 	orch.OnRunCompleted = func(run models.AgentRun, finalText string) {
 		if !tg.IsConfigured() || run.TriggerType != "telegram" {
 			return
 		}
-		_ = tg.SendMessage(context.Background(), 0, finalText)
+		chatID := r.popRunChat(run.ID)
+		if chatID != 0 {
+			r.appendHistory(chatID, "assistant", finalText)
+		}
+		_ = tg.SendMessage(context.Background(), chatID, finalText)
 	}
 
 	return r
+}
+
+func (r *TelegramRunner) getHistory(chatID int64) []agent.ChatTurn {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	src := r.history[chatID]
+	if len(src) == 0 {
+		return nil
+	}
+	out := make([]agent.ChatTurn, len(src))
+	copy(out, src)
+	return out
+}
+
+func (r *TelegramRunner) appendHistory(chatID int64, role, content string) {
+	content = strings.TrimSpace(content)
+	if chatID == 0 || content == "" {
+		return
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	h := append(r.history[chatID], agent.ChatTurn{Role: role, Content: content})
+	if len(h) > maxChatHistoryTurns {
+		h = h[len(h)-maxChatHistoryTurns:]
+	}
+	r.history[chatID] = h
+}
+
+func (r *TelegramRunner) clearHistory(chatID int64) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	delete(r.history, chatID)
+}
+
+func (r *TelegramRunner) setRunChat(runID string, chatID int64) {
+	if runID == "" || chatID == 0 {
+		return
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.runChatID[runID] = chatID
+}
+
+func (r *TelegramRunner) popRunChat(runID string) int64 {
+	if runID == "" {
+		return 0
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	chatID := r.runChatID[runID]
+	delete(r.runChatID, runID)
+	return chatID
 }
 
 func (r *TelegramRunner) Start(ctx context.Context) {
@@ -56,34 +129,46 @@ func (r *TelegramRunner) handleMessage(ctx context.Context, msg *services.Telegr
 
 	switch {
 	case text == "/start" || text == "/help":
+		r.clearHistory(chatID)
 		help := fmt.Sprintf(
 			"Halo! Ini KawalDeal AI Agent untuk Freelancer.\n"+
 				"Chat ID Anda: %d\n\n"+
-				"Anda bisa langsung mengirim brief klien atau perintah bebas di chat ini, atau gunakan perintah cepat:\n"+
+				"Anda bisa langsung mengirim brief klien, cek status pelunasan klien, atau perintah bebas di chat ini, atau gunakan perintah cepat:\n"+
 				"• /summary — Lihat ringkasan cashflow & pending approval\n"+
-				"• /overdue — Cek invoice jatuh tempo & siapkan follow-up Email + WA\n\n"+
+				"• /overdue — Cek invoice jatuh tempo & siapkan follow-up Email + WA\n"+
+				"• /reset — Bersihkan memori percakapan singkat\n\n"+
 				"Setiap aksi eksternal/finansial akan berhenti di Approval Gate dengan tombol Approve/Tolak.",
 			chatID,
 		)
 		_ = r.tg.SendMessage(ctx, chatID, help)
+
+	case text == "/reset":
+		r.clearHistory(chatID)
+		_ = r.tg.SendMessage(ctx, chatID, "Memori percakapan singkat sudah direset.")
 
 	case text == "/summary":
 		r.sendSummary(ctx, chatID)
 
 	case text == "/overdue":
 		_ = r.tg.SendMessage(ctx, chatID, "Memeriksa invoice yang mendekati/melewati jatuh tempo...")
-		_, err := r.orch.StartRun(ctx, handlers.DemoUserID, "check_overdue",
+		run, err := r.orch.StartRun(ctx, handlers.DemoUserID, "check_overdue",
 			"Periksa semua invoice yang mendekati atau melewati jatuh tempo di database, lalu siapkan pengingat penagihan adaptif melalui Email dan WhatsApp.",
 		)
 		if err != nil {
 			_ = r.tg.SendMessage(ctx, chatID, "Gagal menjalankan agen: "+err.Error())
+		} else if run != nil {
+			r.setRunChat(run.ID, chatID)
 		}
 
 	default:
 		_ = r.tg.SendMessage(ctx, chatID, "Agen KawalDeal sedang menganalisis instruksi Anda (task decomposition & tool calling)...")
-		_, err := r.orch.StartRun(ctx, handlers.DemoUserID, "telegram", text)
+		prior := r.getHistory(chatID)
+		r.appendHistory(chatID, "user", text)
+		run, err := r.orch.StartRunWithHistory(ctx, handlers.DemoUserID, "telegram", text, prior)
 		if err != nil {
 			_ = r.tg.SendMessage(ctx, chatID, "Gagal menjalankan agen: "+err.Error())
+		} else if run != nil {
+			r.setRunChat(run.ID, chatID)
 		}
 	}
 }

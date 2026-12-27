@@ -47,6 +47,22 @@ func ToolDefinitions() []openai.ChatCompletionToolParam {
 		},
 		{
 			Function: shared.FunctionDefinitionParam{
+				Name:        "get_client_billing_status",
+				Description: openai.String("Mengambil ringkasan lengkap status pembayaran & penagihan seorang klien dari database PostgreSQL: kontak klien, daftar proyek & milestone, seluruh invoice (paid/unpaid/overdue), jadwal penagihan otomatis (scheduled_billings), serta kalkulasi otomatis total nilai proyek, total sudah dibayar (lunas), tagihan belum dibayar, sisa yang belum ditagihkan, dan total sisa kekurangan pembayaran. WAJIB panggil tool ini setiap kali pengguna menanyakan apakah klien sudah lunas, berapa total pembayaran yang masuk, atau berapa sisa kekurangan klien."),
+				Parameters: shared.FunctionParameters{
+					"type": "object",
+					"properties": map[string]any{
+						"client_query": map[string]any{
+							"type":        "string",
+							"description": "Nama, perusahaan, atau email klien yang ingin dicek status pembayarannya.",
+						},
+					},
+					"required": []string{"client_query"},
+				},
+			},
+		},
+		{
+			Function: shared.FunctionDefinitionParam{
 				Name:        "list_overdue_invoices",
 				Description: openai.String("Mengambil daftar invoice yang mendekati atau melewati tanggal jatuh tempo (overdue) dari database."),
 				Parameters: shared.FunctionParameters{
