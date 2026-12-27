@@ -43,9 +43,6 @@ func NewTelegramRunner(tg *services.TelegramService, db *pgxpool.Pool, orch *age
 		}
 		summary := formatApprovalSummary(req)
 		chatID := r.popRunChat(req.RunID)
-		if chatID != 0 {
-			r.appendHistory(chatID, "assistant", fmt.Sprintf("Permintaan persetujuan (%s) sudah dikirim ke Approval Gate:\n%s", req.ToolName, summary))
-		}
 		_ = tg.SendApprovalCard(context.Background(), chatID, req.ID, req.Title, summary)
 	}
 
