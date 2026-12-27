@@ -130,9 +130,10 @@ export function ProjectsPage({ onStartNewBrief }: ProjectsPageProps) {
 }
 
 function ProjectCard({ project }: { project: ProjectWithDetails }) {
-  const paidAmount = project.milestones
+  const milestonePaid = project.milestones
     .filter((m) => m.status === "paid")
     .reduce((sum, m) => sum + m.amount_idr, 0);
+  const paidAmount = project.paid_amount_idr ?? milestonePaid;
   const progressPct =
     project.total_amount > 0
       ? Math.min(100, Math.round((paidAmount / project.total_amount) * 100))

@@ -114,6 +114,7 @@ export interface ProjectWithDetails {
   created_at: string;
   client_name: string;
   client_email: string;
+  paid_amount_idr?: number;
   milestones: Milestone[];
 }
 
