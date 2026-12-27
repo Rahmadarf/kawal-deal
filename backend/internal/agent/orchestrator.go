@@ -810,7 +810,7 @@ func (o *Orchestrator) ExecuteApprovedTool(ctx context.Context, req *models.Appr
 			Message: waBody,
 		})
 
-		clientID, invoiceID, dbErr := o.persistInvoice(ctx, req.UserID, in.ClientName, in.ClientEmail, in.ClientPhone, invNum, in.AmountIDR, in.DueDate, pdfURL, paymentURL)
+		clientID, invoiceID, dbErr := o.persistInvoice(ctx, req.UserID, in.ClientName, in.ClientEmail, in.ClientPhone, in.ProjectTitle, in.MilestoneName, invNum, in.AmountIDR, in.DueDate, pdfURL, paymentURL)
 		o.logNotification(ctx, req.UserID, clientID, invoiceID, req.ID, "email", in.ClientEmail, in.EmailSubject, htmlBody, emailID, emailErr)
 		if in.ClientPhone != "" {
 			o.logNotification(ctx, req.UserID, clientID, invoiceID, req.ID, "whatsapp", services.NormalizeIndoPhone(in.ClientPhone), "", waBody, waRef, waErr)
@@ -968,7 +968,7 @@ func (o *Orchestrator) persistQuotation(ctx context.Context, userID, clientName,
 	return clientID, projectID, nil
 }
 
-func (o *Orchestrator) persistInvoice(ctx context.Context, userID, clientName, clientEmail, clientPhone, invNum string, amountIDR int64, dueDateStr, pdfURL, paymentURL string) (string, string, error) {
+func (o *Orchestrator) persistInvoice(ctx context.Context, userID, clientName, clientEmail, clientPhone, projectTitle, milestoneName, invNum string, amountIDR int64, dueDateStr, pdfURL, paymentURL string) (string, string, error) {
 	if o.db == nil {
 		return "", "", nil
 	}
@@ -983,15 +983,59 @@ func (o *Orchestrator) persistInvoice(ctx context.Context, userID, clientName, c
 		dueDate = time.Now().AddDate(0, 0, 7)
 	}
 
+	// Best-effort match to a pending milestone for this client so Projects & Milestones stay in sync.
+	var matchedMilestoneID, matchedProjectID string
+	_ = o.db.QueryRow(ctx,
+		`SELECT m.id, p.id
+		 FROM milestones m
+		 JOIN projects p ON p.id = m.project_id
+		 WHERE p.user_id = $1 AND p.client_id = $2 AND m.status = 'pending'
+		 ORDER BY
+		   CASE
+		     WHEN $3 <> '' AND m.name ILIKE '%' || $3 || '%' AND m.amount_idr = $4 THEN 1
+		     WHEN m.amount_idr = $4 THEN 2
+		     WHEN $3 <> '' AND m.name ILIKE '%' || $3 || '%' THEN 3
+		     WHEN $5 <> '' AND p.title ILIKE '%' || $5 || '%' THEN 4
+		     ELSE 5
+		   END,
+		   m.created_at ASC
+		 LIMIT 1`,
+		userID, clientID, strings.TrimSpace(milestoneName), amountIDR, strings.TrimSpace(projectTitle),
+	).Scan(&matchedMilestoneID, &matchedProjectID)
+
+	var milestoneIDArg any
+	if matchedMilestoneID != "" {
+		milestoneIDArg = matchedMilestoneID
+	}
+
 	invoiceID := uuid.NewString()
 	_, err = o.db.Exec(ctx,
-		`INSERT INTO invoices (id, user_id, client_id, invoice_number, amount_idr, status, due_date, pdf_url, midtrans_order_id, payment_url)
-		 VALUES ($1, $2, $3, $4, $5, 'unpaid', $6, $7, $8, $9)`,
-		invoiceID, userID, clientID, invNum, amountIDR, dueDate, pdfURL, invNum, paymentURL,
+		`INSERT INTO invoices (id, user_id, client_id, milestone_id, invoice_number, amount_idr, status, due_date, pdf_url, midtrans_order_id, payment_url)
+		 VALUES ($1, $2, $3, $4, $5, $6, 'unpaid', $7, $8, $9, $10)`,
+		invoiceID, userID, clientID, milestoneIDArg, invNum, amountIDR, dueDate, pdfURL, invNum, paymentURL,
 	)
 	if err != nil {
 		return clientID, "", fmt.Errorf("insert invoice: %w", err)
 	}
+
+	if matchedMilestoneID != "" {
+		_, _ = o.db.Exec(ctx,
+			`UPDATE milestones SET status = 'invoiced', due_date = COALESCE(due_date, $1) WHERE id = $2 AND status = 'pending'`,
+			dueDate, matchedMilestoneID,
+		)
+	}
+	if matchedProjectID != "" {
+		_, _ = o.db.Exec(ctx,
+			`UPDATE projects SET status = 'active' WHERE id = $1 AND status IN ('draft', 'quoted')`,
+			matchedProjectID,
+		)
+	} else {
+		_, _ = o.db.Exec(ctx,
+			`UPDATE projects SET status = 'active' WHERE user_id = $1 AND client_id = $2 AND status IN ('draft', 'quoted')`,
+			userID, clientID,
+		)
+	}
+
 	return clientID, invoiceID, nil
 }
 
