@@ -22,7 +22,7 @@ interface AuthModalProps {
   open: boolean;
   initialMode?: "login" | "register";
   onClose: () => void;
-  onAuthenticated: (user: AuthUser) => void;
+  onAuthenticated: (user: AuthUser, isNewAccount: boolean) => void;
 }
 
 const EASE = [0.22, 1, 0.36, 1] as const;
@@ -63,20 +63,26 @@ export function AuthModal({
       toast.success("Masuk ke Demo Mode", {
         description: `Selamat datang, ${res.user.business_name}!`,
       });
-      onAuthenticated({
-        name: res.user.name,
-        email: res.user.email,
-        businessName: res.user.business_name,
-      });
+      onAuthenticated(
+        {
+          name: res.user.name,
+          email: res.user.email,
+          businessName: res.user.business_name,
+        },
+        false
+      );
     } catch {
       toast.success("Masuk ke Demo Mode", {
         description: "Selamat datang di KawalDeal Studio.",
       });
-      onAuthenticated({
-        name: "Raka Pratama (Demo)",
-        email: "demo@kawaldeal.id",
-        businessName: "KawalDeal Studio",
-      });
+      onAuthenticated(
+        {
+          name: "Raka Pratama (Demo)",
+          email: "demo@kawaldeal.id",
+          businessName: "KawalDeal Studio",
+        },
+        false
+      );
     } finally {
       setIsLoading(false);
     }
@@ -91,20 +97,26 @@ export function AuthModal({
       toast.success(`Berhasil masuk dengan ${provider}`, {
         description: `Sesi aktif sebagai ${res.user.business_name} (Mode Demo).`,
       });
-      onAuthenticated({
-        name: res.user.name,
-        email: res.user.email,
-        businessName: res.user.business_name,
-      });
+      onAuthenticated(
+        {
+          name: res.user.name,
+          email: res.user.email,
+          businessName: res.user.business_name,
+        },
+        mode === "register"
+      );
     } catch {
       toast.success(`Berhasil masuk dengan ${provider}`, {
         description: "Sesi aktif sebagai KawalDeal Studio (Mode Demo).",
       });
-      onAuthenticated({
-        name: "Raka Pratama (Demo)",
-        email: "demo@kawaldeal.id",
-        businessName: "KawalDeal Studio",
-      });
+      onAuthenticated(
+        {
+          name: "Raka Pratama (Demo)",
+          email: "demo@kawaldeal.id",
+          businessName: "KawalDeal Studio",
+        },
+        mode === "register"
+      );
     } finally {
       setIsLoading(false);
     }
@@ -135,11 +147,14 @@ export function AuthModal({
       }
     );
 
-    onAuthenticated({
-      name: displayName,
-      email: email.trim(),
-      businessName: displayBiz,
-    });
+    onAuthenticated(
+      {
+        name: displayName,
+        email: email.trim(),
+        businessName: displayBiz,
+      },
+      mode === "register"
+    );
   };
 
   return (

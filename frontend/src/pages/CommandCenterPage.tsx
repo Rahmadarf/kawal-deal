@@ -198,7 +198,22 @@ export function CommandCenterPage({
                 )}
               </>
             ) : (
-              "Pantau arus kas, jalankan agen AI, dan setujui aksi klien dari satu layar."
+              <>
+                Pantau arus kas, jalankan agen AI, dan setujui aksi klien dari
+                satu layar.
+                {onEditOnboarding && (
+                  <>
+                    {" "}
+                    <button
+                      type="button"
+                      onClick={onEditOnboarding}
+                      className="font-medium text-[#1D4ED8] hover:underline"
+                    >
+                      Atur profil kerja
+                    </button>
+                  </>
+                )}
+              </>
             )}
           </p>
         </div>

@@ -159,7 +159,7 @@ function RootRouter() {
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [authMode, setAuthMode] = useState<"login" | "register">("login");
 
-  const enterAuthenticated = (nextUser: AuthUser) => {
+  const enterAuthenticated = (nextUser: AuthUser, isNewAccount: boolean) => {
     try {
       sessionStorage.setItem(SESSION_KEY, JSON.stringify(nextUser));
     } catch {
@@ -169,24 +169,34 @@ function RootRouter() {
     setAuthModalOpen(false);
     const existingProfile = readOnboardingProfile();
     setOnboardingProfile(existingProfile);
-    setScreen(existingProfile ? "dashboard" : "onboarding");
+    // Demo & Login go straight to Dashboard; Onboarding shows for new sign-ups
+    setScreen(isNewAccount ? "onboarding" : "dashboard");
   };
 
   const handleEnterDemoDirect = async () => {
     try {
       const res = await api.demoLogin();
-      enterAuthenticated({
-        name: res.user.name,
-        email: res.user.email,
-        businessName: res.user.business_name,
-      });
+      enterAuthenticated(
+        {
+          name: res.user.name,
+          email: res.user.email,
+          businessName: res.user.business_name,
+        },
+        false
+      );
     } catch {
-      enterAuthenticated({
-        name: "Raka Pratama (Demo)",
-        email: "demo@kawaldeal.id",
-        businessName: "KawalDeal Studio",
-      });
+      enterAuthenticated(
+        {
+          name: "Raka Pratama (Demo)",
+          email: "demo@kawaldeal.id",
+          businessName: "KawalDeal Studio",
+        },
+        false
+      );
     }
+    toast.success("Masuk ke Dashboard Demo", {
+      description: "KawalDeal Studio siap digunakan.",
+    });
   };
 
   const handleLogout = () => {
