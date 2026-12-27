@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AnimatePresence, motion } from "framer-motion";
 import { toast } from "sonner";
@@ -77,7 +77,8 @@ export function ScheduledBillingsPage() {
   const queryClient = useQueryClient();
   const [filter, setFilter] = useState<ScheduleFilter>("all");
   const [searchQuery, setSearchQuery] = useState("");
-  const [showForm, setShowForm] = useState(true);
+  const [showForm, setShowForm] = useState(false);
+  const hasAutoOpenedRef = useRef(false);
 
   // Multi-row batch draft state
   const [drafts, setDrafts] = useState<ScheduleDraftRow[]>(() => [
@@ -113,6 +114,15 @@ export function ScheduledBillingsPage() {
 
   const schedules = scheduleResult?.items ?? [];
   const isLocalPreview = scheduleResult?.mode === "local_preview";
+
+  useEffect(() => {
+    if (!isLoading && !hasAutoOpenedRef.current) {
+      hasAutoOpenedRef.current = true;
+      if (schedules.length === 0) {
+        setShowForm(true);
+      }
+    }
+  }, [isLoading, schedules.length]);
 
   // Quick-fill existing clients from invoices
   const knownClients = useMemo(() => {
@@ -195,6 +205,7 @@ export function ScheduledBillingsPage() {
       );
       setDrafts([createEmptyDraft()]);
       setFormError(null);
+      setShowForm(false);
     },
     onError: (err) => {
       const msg =
