@@ -47,10 +47,10 @@ func main() {
 	tgRunner := bot.NewTelegramRunner(telegramSvc, db, orch)
 	tgRunner.Start(context.Background())
 
-	billingWorker := scheduler.NewBillingScheduler(db, orch)
-	billingWorker.Start(context.Background())
-
 	h := handlers.New(cfg, db, orch, midtransSvc, telegramSvc, whatsappSvc)
+
+	billingWorker := scheduler.NewBillingScheduler(db, orch, midtransSvc, h.MarkInvoicePaidByOrderID)
+	billingWorker.Start(context.Background())
 
 	e := echo.New()
 	e.HideBanner = true

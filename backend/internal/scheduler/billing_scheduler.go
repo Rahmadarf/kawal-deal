@@ -12,23 +12,27 @@ import (
 
 	"kawaldeal-backend/internal/agent"
 	"kawaldeal-backend/internal/models"
+	"kawaldeal-backend/internal/services"
 )
 
 type BillingScheduler struct {
-	db   *pgxpool.Pool
-	orch *agent.Orchestrator
+	db          *pgxpool.Pool
+	orch        *agent.Orchestrator
+	midtrans    *services.MidtransService
+	onOrderPaid func(ctx context.Context, orderID string) bool
 }
 
-func NewBillingScheduler(db *pgxpool.Pool, orch *agent.Orchestrator) *BillingScheduler {
-	return &BillingScheduler{db: db, orch: orch}
+func NewBillingScheduler(db *pgxpool.Pool, orch *agent.Orchestrator, midtrans *services.MidtransService, onOrderPaid func(ctx context.Context, orderID string) bool) *BillingScheduler {
+	return &BillingScheduler{db: db, orch: orch, midtrans: midtrans, onOrderPaid: onOrderPaid}
 }
 
-// Start runs a lightweight ticker every 1 minute to process due scheduled_billings.
+// Start runs a lightweight ticker every 1 minute to process due scheduled_billings
+// and actively sync pending Midtrans payments as a safety net for webhooks.
 func (s *BillingScheduler) Start(ctx context.Context) {
 	if s.db == nil {
 		return
 	}
-	log.Println("[OK] Scheduled Billing Worker started (interval: 1m)")
+	log.Println("[OK] Scheduled Billing & Midtrans Sync Worker started (interval: 1m)")
 
 	go func() {
 		// Short initial delay so HTTP server finishes booting first
@@ -37,6 +41,7 @@ func (s *BillingScheduler) Start(ctx context.Context) {
 			return
 		case <-time.After(10 * time.Second):
 			s.processDueBillings(ctx)
+			s.syncPendingMidtransInvoices(ctx)
 		}
 
 		ticker := time.NewTicker(1 * time.Minute)
@@ -48,9 +53,45 @@ func (s *BillingScheduler) Start(ctx context.Context) {
 				return
 			case <-ticker.C:
 				s.processDueBillings(ctx)
+				s.syncPendingMidtransInvoices(ctx)
 			}
 		}
 	}()
+}
+
+// syncPendingMidtransInvoices polls Midtrans Core API for recent unpaid/overdue invoices
+// that have a real midtrans_order_id, ensuring paid status & Auto-WA fire even if a webhook is delayed.
+func (s *BillingScheduler) syncPendingMidtransInvoices(ctx context.Context) {
+	if s.midtrans == nil || s.onOrderPaid == nil {
+		return
+	}
+	rows, err := s.db.Query(ctx,
+		`SELECT midtrans_order_id FROM invoices
+		 WHERE status IN ('unpaid', 'overdue') AND COALESCE(midtrans_order_id, '') != ''
+		 ORDER BY created_at DESC LIMIT 15`,
+	)
+	if err != nil {
+		return
+	}
+	defer rows.Close()
+
+	var orderIDs []string
+	for rows.Next() {
+		var oid string
+		if err := rows.Scan(&oid); err == nil && oid != "" {
+			orderIDs = append(orderIDs, oid)
+		}
+	}
+
+	for _, oid := range orderIDs {
+		st, err := s.midtrans.GetTransactionStatus(ctx, oid)
+		if err != nil {
+			continue
+		}
+		if st.TransactionStatus == "settlement" || st.TransactionStatus == "capture" {
+			s.onOrderPaid(ctx, oid)
+		}
+	}
 }
 
 func (s *BillingScheduler) processDueBillings(ctx context.Context) {

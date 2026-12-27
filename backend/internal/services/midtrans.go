@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strings"
 	"time"
 )
 
@@ -34,7 +35,7 @@ type PaymentLinkResponse struct {
 
 func NewMidtransService(serverKey string, isProduction bool) *MidtransService {
 	return &MidtransService{
-		serverKey:    serverKey,
+		serverKey:    strings.TrimSpace(serverKey),
 		isProduction: isProduction,
 		httpClient:   &http.Client{Timeout: 15 * time.Second},
 	}
@@ -105,13 +106,59 @@ func (s *MidtransService) CreateSnapPaymentLink(ctx context.Context, req Payment
 
 // VerifyWebhookSignature validates Midtrans SHA-512 webhook signature.
 func (s *MidtransService) VerifyWebhookSignature(orderID, statusCode, grossAmount, signatureKey string) bool {
-	if s.serverKey == "" {
+	if s.serverKey == "" || signatureKey == "" {
 		return false
 	}
 	raw := orderID + statusCode + grossAmount + s.serverKey
 	sum := sha512.Sum512([]byte(raw))
 	expected := hex.EncodeToString(sum[:])
-	return expected == signatureKey
+	return strings.EqualFold(expected, strings.TrimSpace(signatureKey))
+}
+
+// TransactionStatusResponse represents Midtrans Core API GET /v2/{order_id}/status response.
+type TransactionStatusResponse struct {
+	StatusCode        string `json:"status_code"`
+	OrderID           string `json:"order_id"`
+	TransactionStatus string `json:"transaction_status"`
+	GrossAmount       string `json:"gross_amount"`
+}
+
+// GetTransactionStatus queries Midtrans Core API directly to verify payment status over TLS.
+func (s *MidtransService) GetTransactionStatus(ctx context.Context, orderID string) (*TransactionStatusResponse, error) {
+	if s.serverKey == "" || orderID == "" {
+		return nil, fmt.Errorf("midtrans not configured or empty orderID")
+	}
+
+	base := "https://api.sandbox.midtrans.com"
+	if s.isProduction {
+		base = "https://api.midtrans.com"
+	}
+	endpoint := fmt.Sprintf("%s/v2/%s/status", base, orderID)
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
+	if err != nil {
+		return nil, err
+	}
+	authHeader := base64.StdEncoding.EncodeToString([]byte(s.serverKey + ":"))
+	req.Header.Set("Authorization", "Basic "+authHeader)
+	req.Header.Set("Accept", "application/json")
+
+	resp, err := s.httpClient.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+
+	bodyBytes, _ := io.ReadAll(resp.Body)
+	if resp.StatusCode >= 300 {
+		return nil, fmt.Errorf("midtrans status error (%d): %s", resp.StatusCode, string(bodyBytes))
+	}
+
+	var out TransactionStatusResponse
+	if err := json.Unmarshal(bodyBytes, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
 }
 
 func truncate(str string, max int) string {
