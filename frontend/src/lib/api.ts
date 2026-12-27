@@ -153,6 +153,65 @@ export interface NotificationLog {
   created_at: string;
 }
 
+export interface ScheduledBilling {
+  id: string;
+  client_name: string;
+  client_email: string;
+  client_phone: string;
+  order_item: string;
+  quantity: number;
+  unit_price_idr: number;
+  total_idr: number;
+  billing_date: string; // YYYY-MM-DD
+  due_date: string; // YYYY-MM-DD
+  auto_wa_on_paid: boolean;
+  pre_approved: boolean;
+  notes?: string;
+  status: "scheduled" | "sent" | "paid" | "cancelled" | string;
+  created_at: string;
+}
+
+export interface CreateScheduledBillingInput {
+  client_name: string;
+  client_email: string;
+  client_phone: string;
+  order_item: string;
+  quantity: number;
+  unit_price_idr: number;
+  total_idr: number;
+  billing_date: string;
+  due_date: string;
+  auto_wa_on_paid: boolean;
+  pre_approved: boolean;
+  notes?: string;
+}
+
+export interface ScheduledBillingsResult {
+  items: ScheduledBilling[];
+  mode: "live" | "local_preview";
+}
+
+const LOCAL_SCHEDULES_KEY = "kawaldeal_scheduled_billings_v1";
+
+function readLocalSchedules(): ScheduledBilling[] {
+  try {
+    const raw = localStorage.getItem(LOCAL_SCHEDULES_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as ScheduledBilling[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeLocalSchedules(items: ScheduledBilling[]): void {
+  try {
+    localStorage.setItem(LOCAL_SCHEDULES_KEY, JSON.stringify(items));
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`${API_BASE}${path}`, {
     headers: { "Content-Type": "application/json", ...init?.headers },
@@ -257,4 +316,79 @@ export const api = {
         ? `/notifications?channel=${channel}`
         : "/notifications"
     ),
+
+  // Scheduled Billings (Contract-first: auto-falls back to local preview until backend endpoint is deployed)
+  listScheduledBillings: async (): Promise<ScheduledBillingsResult> => {
+    try {
+      const items = await request<ScheduledBilling[]>("/scheduled-billings");
+      return { items, mode: "live" };
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 404) {
+        return { items: readLocalSchedules(), mode: "local_preview" };
+      }
+      throw err;
+    }
+  },
+  createScheduledBilling: async (
+    input: CreateScheduledBillingInput
+  ): Promise<{ item: ScheduledBilling; mode: "live" | "local_preview" }> => {
+    try {
+      const item = await request<ScheduledBilling>("/scheduled-billings", {
+        method: "POST",
+        body: JSON.stringify(input),
+      });
+      return { item, mode: "live" };
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 404) {
+        const localItem: ScheduledBilling = {
+          ...input,
+          id: `local-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+          status: "scheduled",
+          created_at: new Date().toISOString(),
+        };
+        const current = readLocalSchedules();
+        writeLocalSchedules([localItem, ...current]);
+        return { item: localItem, mode: "local_preview" };
+      }
+      throw err;
+    }
+  },
+  updateScheduledBillingStatus: async (
+    id: string,
+    status: "scheduled" | "cancelled"
+  ): Promise<{ mode: "live" | "local_preview" }> => {
+    try {
+      await request<{ status: string }>(`/scheduled-billings/${id}/status`, {
+        method: "PATCH",
+        body: JSON.stringify({ status }),
+      });
+      return { mode: "live" };
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 404) {
+        const updated = readLocalSchedules().map((item) =>
+          item.id === id ? { ...item, status } : item
+        );
+        writeLocalSchedules(updated);
+        return { mode: "local_preview" };
+      }
+      throw err;
+    }
+  },
+  deleteScheduledBilling: async (
+    id: string
+  ): Promise<{ mode: "live" | "local_preview" }> => {
+    try {
+      await request<{ status: string }>(`/scheduled-billings/${id}`, {
+        method: "DELETE",
+      });
+      return { mode: "live" };
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 404) {
+        const remaining = readLocalSchedules().filter((item) => item.id !== id);
+        writeLocalSchedules(remaining);
+        return { mode: "local_preview" };
+      }
+      throw err;
+    }
+  },
 };
