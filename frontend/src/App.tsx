@@ -5,7 +5,7 @@ import {
   useQuery,
 } from "@tanstack/react-query";
 import { AnimatePresence, MotionConfig, motion } from "framer-motion";
-import { Toaster } from "sonner";
+import { Toaster, toast } from "sonner";
 import { api, type Invoice } from "@/lib/api";
 import { AppShell, type NavPage } from "@/components/layout/AppShell";
 import { CommandCenterPage } from "@/pages/CommandCenterPage";
@@ -14,6 +14,13 @@ import { InvoicesPage } from "@/pages/InvoicesPage";
 import { ScheduledBillingsPage } from "@/pages/ScheduledBillingsPage";
 import { RateCardsPage } from "@/pages/RateCardsPage";
 import { NotificationsPage } from "@/pages/NotificationsPage";
+import { LandingPage } from "@/pages/LandingPage";
+import { AuthModal, type AuthUser } from "@/components/auth/AuthModal";
+import {
+  OnboardingPage,
+  readOnboardingProfile,
+  type OnboardingProfile,
+} from "@/pages/OnboardingPage";
 import { AGENT_PRESETS } from "@/components/command-center/AgentCommandBox";
 
 const queryClient = new QueryClient({
@@ -26,7 +33,30 @@ const queryClient = new QueryClient({
   },
 });
 
-function KawalDealWorkspace() {
+type AppScreen = "landing" | "onboarding" | "dashboard";
+
+const SESSION_KEY = "kawaldeal_session_user_v1";
+
+function readSessionUser(): AuthUser | null {
+  try {
+    const raw = sessionStorage.getItem(SESSION_KEY);
+    return raw ? (JSON.parse(raw) as AuthUser) : null;
+  } catch {
+    return null;
+  }
+}
+
+function KawalDealWorkspace({
+  user,
+  onboardingProfile,
+  onEditOnboarding,
+  onLogout,
+}: {
+  user: AuthUser;
+  onboardingProfile: OnboardingProfile | null;
+  onEditOnboarding: () => void;
+  onLogout: () => void;
+}) {
   const [activePage, setActivePage] = useState<NavPage>("command-center");
   const [prefilledPrompt, setPrefilledPrompt] = useState<{
     trigger: string;
@@ -62,6 +92,9 @@ function KawalDealWorkspace() {
       pendingApprovalCount={pendingApprovals.length}
       health={health}
       healthError={healthError}
+      userName={user.businessName}
+      userEmail={user.email}
+      onLogout={onLogout}
     >
       <AnimatePresence mode="wait">
         <motion.div
@@ -74,6 +107,8 @@ function KawalDealWorkspace() {
           {activePage === "command-center" && (
             <CommandCenterPage
               health={health}
+              onboardingProfile={onboardingProfile}
+              onEditOnboarding={onEditOnboarding}
               prefilledPrompt={prefilledPrompt}
               onClearPrefill={() => setPrefilledPrompt(null)}
               onNavigateNotifications={() => setActivePage("notifications")}
@@ -114,11 +149,118 @@ function KawalDealWorkspace() {
   );
 }
 
+function RootRouter() {
+  const [user, setUser] = useState<AuthUser | null>(() => readSessionUser());
+  const [onboardingProfile, setOnboardingProfile] =
+    useState<OnboardingProfile | null>(() => readOnboardingProfile());
+  const [screen, setScreen] = useState<AppScreen>(() =>
+    readSessionUser() ? "dashboard" : "landing"
+  );
+  const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [authMode, setAuthMode] = useState<"login" | "register">("login");
+
+  const enterAuthenticated = (nextUser: AuthUser, isNewAccount: boolean) => {
+    try {
+      sessionStorage.setItem(SESSION_KEY, JSON.stringify(nextUser));
+    } catch {
+      // ignore storage errors
+    }
+    setUser(nextUser);
+    setAuthModalOpen(false);
+    const existingProfile = readOnboardingProfile();
+    setOnboardingProfile(existingProfile);
+    // Demo & Login go straight to Dashboard; Onboarding shows for new sign-ups
+    setScreen(isNewAccount ? "onboarding" : "dashboard");
+  };
+
+  const handleEnterDemoDirect = async () => {
+    try {
+      const res = await api.demoLogin();
+      enterAuthenticated(
+        {
+          name: res.user.name,
+          email: res.user.email,
+          businessName: res.user.business_name,
+        },
+        false
+      );
+    } catch {
+      enterAuthenticated(
+        {
+          name: "Raka Pratama (Demo)",
+          email: "demo@kawaldeal.id",
+          businessName: "KawalDeal Studio",
+        },
+        false
+      );
+    }
+    toast.success("Masuk ke Dashboard Demo", {
+      description: "KawalDeal Studio siap digunakan.",
+    });
+  };
+
+  const handleLogout = () => {
+    try {
+      sessionStorage.removeItem(SESSION_KEY);
+    } catch {
+      // ignore
+    }
+    setUser(null);
+    setScreen("landing");
+    toast.info("Kamu telah keluar dari sesi", {
+      description: "Kembali ke halaman utama KawalDeal.",
+    });
+  };
+
+  if (screen === "onboarding" && user) {
+    return (
+      <OnboardingPage
+        userName={user.businessName}
+        onComplete={(profile) => {
+          setOnboardingProfile(profile);
+          queryClient.invalidateQueries({ queryKey: ["rate-cards"] });
+          setScreen("dashboard");
+        }}
+        onSkip={() => setScreen("dashboard")}
+      />
+    );
+  }
+
+  if (screen === "dashboard" && user) {
+    return (
+      <KawalDealWorkspace
+        user={user}
+        onboardingProfile={onboardingProfile}
+        onEditOnboarding={() => setScreen("onboarding")}
+        onLogout={handleLogout}
+      />
+    );
+  }
+
+  return (
+    <>
+      <LandingPage
+        onOpenAuth={(mode = "login") => {
+          setAuthMode(mode);
+          setAuthModalOpen(true);
+        }}
+        onEnterDemo={handleEnterDemoDirect}
+      />
+      <AuthModal
+        open={authModalOpen}
+        initialMode={authMode}
+        onClose={() => setAuthModalOpen(false)}
+        onAuthenticated={enterAuthenticated}
+      />
+    </>
+  );
+}
+
 export default function App() {
   return (
     <MotionConfig reducedMotion="user">
       <QueryClientProvider client={queryClient}>
-        <KawalDealWorkspace />
+        <RootRouter />
         <Toaster
           position="bottom-right"
           richColors

@@ -31,6 +31,7 @@ export function RateCardsPage() {
   const [tab, setTab] = useState<TabKey>("rate-cards");
   const [searchQuery, setSearchQuery] = useState("");
   const [showAddForm, setShowAddForm] = useState(false);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
   const [serviceName, setServiceName] = useState("");
   const [unit, setUnit] = useState("project");
@@ -87,6 +88,18 @@ export function RateCardsPage() {
       });
     },
   });
+
+  const handleDeleteClick = (id: string) => {
+    if (confirmDeleteId === id) {
+      setConfirmDeleteId(null);
+      deleteMutation.mutate(id);
+      return;
+    }
+    setConfirmDeleteId(id);
+    window.setTimeout(() => {
+      setConfirmDeleteId((prev) => (prev === id ? null : prev));
+    }, 3000);
+  };
 
   const handleCreate = (e: React.FormEvent) => {
     e.preventDefault();
@@ -373,16 +386,27 @@ export function RateCardsPage() {
                       {rc.description || "—"}
                     </td>
                     <td className="px-4 py-3 text-right">
-                      <button
-                        type="button"
-                        disabled={deleteMutation.isPending}
-                        onClick={() => deleteMutation.mutate(rc.id)}
-                        title="Hapus layanan"
-                        aria-label={`Hapus ${rc.service_name}`}
-                        className="inline-flex h-8 w-8 items-center justify-center rounded-md text-[#6B645E] transition-colors hover:bg-[#FEF2F2] hover:text-[#B91C1C]"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </button>
+                      {confirmDeleteId === rc.id ? (
+                        <button
+                          type="button"
+                          disabled={deleteMutation.isPending}
+                          onClick={() => handleDeleteClick(rc.id)}
+                          className="inline-flex h-7 items-center rounded-md border border-[#F6CFCF] bg-[#FEF2F2] px-2 text-xs font-semibold text-[#B91C1C] transition-colors hover:bg-[#FEE2E2]"
+                        >
+                          Hapus?
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={deleteMutation.isPending}
+                          onClick={() => handleDeleteClick(rc.id)}
+                          title="Hapus layanan"
+                          aria-label={`Hapus ${rc.service_name}`}
+                          className="inline-flex h-8 w-8 items-center justify-center rounded-md text-[#6B645E] transition-colors hover:bg-[#FEF2F2] hover:text-[#B91C1C]"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      )}
                     </td>
                   </tr>
                 ))}

@@ -574,7 +574,7 @@ function PendingApprovalEditor({
                       updateField("email_body", tpl.body);
                       toast.success(`Template "${tpl.label}" diterapkan`);
                     }}
-                    className="rounded-full border border-[#BFDBFE] bg-[#EFF6FF] px-2.5 py-0.5 text-xs font-medium text-[#1D4ED8] transition-colors hover:bg-[#DBEAFE]"
+                    className="rounded-md border border-[#ECE8E4] bg-white px-2.5 py-1 text-xs font-medium text-[#1D4ED8] transition-colors hover:border-[#BFDBFE] hover:bg-[#EFF6FF]"
                   >
                     {tpl.label}
                   </button>
@@ -699,7 +699,7 @@ function PendingApprovalEditor({
                       updateField("whatsapp_message", tpl.body);
                       toast.success(`Template WA "${tpl.label}" diterapkan`);
                     }}
-                    className="rounded-full border border-[#BFE8D6] bg-[#ECFDF5] px-2.5 py-0.5 text-xs font-medium text-[#047857] transition-colors hover:bg-[#D1FAE5]"
+                    className="rounded-md border border-[#ECE8E4] bg-white px-2.5 py-1 text-xs font-medium text-[#047857] transition-colors hover:border-[#BFE8D6] hover:bg-[#ECFDF5]"
                   >
                     {tpl.label}
                   </button>

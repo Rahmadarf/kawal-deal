@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AnimatePresence, motion } from "framer-motion";
 import { toast } from "sonner";
@@ -13,6 +13,7 @@ import {
   Search,
   ShieldCheck,
   Trash2,
+  X,
 } from "lucide-react";
 import {
   api,
@@ -76,7 +77,9 @@ export function ScheduledBillingsPage() {
   const queryClient = useQueryClient();
   const [filter, setFilter] = useState<ScheduleFilter>("all");
   const [searchQuery, setSearchQuery] = useState("");
-  const [showForm, setShowForm] = useState(true);
+  const [showForm, setShowForm] = useState(false);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const hasAutoOpenedRef = useRef(false);
 
   // Multi-row batch draft state
   const [drafts, setDrafts] = useState<ScheduleDraftRow[]>(() => [
@@ -112,6 +115,15 @@ export function ScheduledBillingsPage() {
 
   const schedules = scheduleResult?.items ?? [];
   const isLocalPreview = scheduleResult?.mode === "local_preview";
+
+  useEffect(() => {
+    if (!isLoading && !hasAutoOpenedRef.current) {
+      hasAutoOpenedRef.current = true;
+      if (schedules.length === 0) {
+        setShowForm(true);
+      }
+    }
+  }, [isLoading, schedules.length]);
 
   // Quick-fill existing clients from invoices
   const knownClients = useMemo(() => {
@@ -194,6 +206,7 @@ export function ScheduledBillingsPage() {
       );
       setDrafts([createEmptyDraft()]);
       setFormError(null);
+      setShowForm(false);
     },
     onError: (err) => {
       const msg =
@@ -228,6 +241,18 @@ export function ScheduledBillingsPage() {
       toast.info("Jadwal tagihan dihapus");
     },
   });
+
+  const handleDeleteClick = (id: string) => {
+    if (confirmDeleteId === id) {
+      setConfirmDeleteId(null);
+      deleteMutation.mutate(id);
+      return;
+    }
+    setConfirmDeleteId(id);
+    window.setTimeout(() => {
+      setConfirmDeleteId((prev) => (prev === id ? null : prev));
+    }, 3000);
+  };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -340,8 +365,11 @@ export function ScheduledBillingsPage() {
           </StatusChip>
         </div>
 
-        <Button variant="primary" onClick={() => setShowForm((prev) => !prev)}>
-          <Plus className="h-4 w-4" />
+        <Button
+          variant={showForm ? "secondary" : "primary"}
+          onClick={() => setShowForm((prev) => !prev)}
+        >
+          {showForm ? <X className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
           {showForm ? "Tutup form" : "Tambah jadwal tagihan"}
         </Button>
       </div>
@@ -436,9 +464,10 @@ export function ScheduledBillingsPage() {
                       {/* Row Header */}
                       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                         <div className="flex items-center gap-2">
-                          <span className="inline-flex h-6 items-center rounded-full bg-[#EFF6FF] px-2.5 text-xs font-semibold text-[#1D4ED8]">
+                          <span className="font-mono-code text-xs font-semibold uppercase tracking-wide text-[#1D4ED8]">
                             Klien #{idx + 1}
                           </span>
+                          <span className="text-[#DAD5CF]">•</span>
                           <span className="font-display text-sm font-semibold text-[#1C1917] tabular-nums">
                             {formatIDR(rowSubtotal)}
                           </span>
@@ -489,7 +518,7 @@ export function ScheduledBillingsPage() {
                                       clientPhone: c.phone,
                                     })
                                   }
-                                  className="rounded-full border border-[#DAD5CF] bg-[#F5F3F0] px-2 py-0.5 font-medium text-[#1C1917] transition-colors hover:border-[#BFDBFE] hover:bg-[#EFF6FF] hover:text-[#1D4ED8]"
+                                  className="rounded-md border border-[#DAD5CF] bg-[#F5F3F0] px-2 py-0.5 font-medium text-[#1C1917] transition-colors hover:border-[#BFDBFE] hover:bg-[#EFF6FF] hover:text-[#1D4ED8]"
                                 >
                                   {c.name}
                                 </button>
@@ -512,7 +541,7 @@ export function ScheduledBillingsPage() {
                                       unitPriceIDR: rc.rate_idr,
                                     })
                                   }
-                                  className="rounded-full border border-[#BFDBFE] bg-[#EFF6FF] px-2 py-0.5 font-medium text-[#1D4ED8] transition-colors hover:bg-[#DBEAFE]"
+                                  className="rounded-md border border-[#BFDBFE] bg-[#EFF6FF] px-2 py-0.5 font-medium text-[#1D4ED8] transition-colors hover:bg-[#DBEAFE]"
                                 >
                                   {rc.service_name}
                                 </button>
@@ -960,14 +989,24 @@ export function ScheduledBillingsPage() {
                             <RotateCcw className="h-4 w-4" />
                           </button>
                         )}
-                        <button
-                          type="button"
-                          onClick={() => deleteMutation.mutate(item.id)}
-                          title="Hapus jadwal"
-                          className="inline-flex h-8 w-8 items-center justify-center rounded-md text-[#6B645E] hover:bg-[#FEF2F2] hover:text-[#B91C1C]"
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </button>
+                        {confirmDeleteId === item.id ? (
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteClick(item.id)}
+                            className="inline-flex h-7 items-center rounded-md border border-[#F6CFCF] bg-[#FEF2F2] px-2 text-xs font-semibold text-[#B91C1C] transition-colors hover:bg-[#FEE2E2]"
+                          >
+                            Hapus?
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteClick(item.id)}
+                            title="Hapus jadwal"
+                            className="inline-flex h-8 w-8 items-center justify-center rounded-md text-[#6B645E] hover:bg-[#FEF2F2] hover:text-[#B91C1C]"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </button>
+                        )}
                       </div>
                     </td>
                   </tr>
