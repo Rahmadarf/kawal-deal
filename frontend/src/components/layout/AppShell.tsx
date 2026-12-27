@@ -1,13 +1,14 @@
-import type { ReactNode } from "react";
-import { motion } from "framer-motion";
+import { useState, type ReactNode } from "react";
+import { AnimatePresence, motion } from "framer-motion";
 import {
   Briefcase,
   CalendarClock,
+  ChevronDown,
   LayoutGrid,
   ReceiptText,
-  Search,
   Send,
   Users,
+  X,
 } from "lucide-react";
 import type { HealthResponse } from "@/lib/api";
 import { cn } from "@/lib/utils";
@@ -79,8 +80,6 @@ interface AppShellProps {
   activePage: NavPage;
   onNavigate: (page: NavPage) => void;
   pendingApprovalCount: number;
-  searchQuery: string;
-  onSearchChange: (value: string) => void;
   health?: HealthResponse;
   healthError?: boolean;
   children: ReactNode;
@@ -90,12 +89,25 @@ export function AppShell({
   activePage,
   onNavigate,
   pendingApprovalCount,
-  searchQuery,
-  onSearchChange,
   health,
   healthError,
   children,
 }: AppShellProps) {
+  const [healthOpen, setHealthOpen] = useState(false);
+
+  const integrations = [
+    { label: "Backend Go", ok: health?.status === "ok" },
+    { label: "Supabase DB", ok: health?.database === "connected" },
+    { label: "OpenAI API", ok: Boolean(health?.openai_ready) },
+    { label: "Midtrans Sandbox", ok: Boolean(health?.midtrans_ready) },
+    { label: "Resend Email", ok: Boolean(health?.resend_ready) },
+    ...(health?.whatsapp_ready !== undefined
+      ? [{ label: "WhatsApp (Fonnte)", ok: Boolean(health?.whatsapp_ready) }]
+      : []),
+  ];
+  const activeCount = integrations.filter((i) => i.ok).length;
+  const totalCount = integrations.length;
+  const allOk = !healthError && activeCount === totalCount && totalCount > 0;
   return (
     <div className="min-h-screen bg-white text-[#1C1917] md:flex">
       {/* Mobile Sticky Top Header (< md) */}
@@ -141,25 +153,10 @@ export function AppShell({
           </div>
         </button>
 
-        {/* Sidebar Search (Desktop xl+) */}
-        <div className="mt-5 hidden xl:block">
-          <label className="relative block">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6B645E]" />
-            <input
-              type="search"
-              value={searchQuery}
-              onChange={(e) => onSearchChange(e.target.value)}
-              placeholder="Cari proyek, invoice, klien"
-              aria-label="Cari proyek, invoice, klien"
-              className="kd-input h-[38px] w-full pl-9 pr-3 text-[13px] placeholder:text-[#6B645E]"
-            />
-          </label>
-        </div>
-
         {/* Navigation Links with sliding active indicator */}
         <nav
           aria-label="Navigasi utama"
-          className="mt-5 flex flex-1 flex-col gap-1"
+          className="mt-6 flex flex-1 flex-col gap-1"
         >
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
@@ -279,25 +276,89 @@ export function AppShell({
               </span>
             </nav>
 
-            <div className="flex flex-wrap items-center gap-1.5">
-              <HealthDot
-                label="Backend Go"
-                ok={health?.status === "ok"}
-                error={healthError}
-              />
-              <HealthDot
-                label="Supabase"
-                ok={health?.database === "connected"}
-              />
-              <HealthDot label="OpenAI" ok={Boolean(health?.openai_ready)} />
-              <HealthDot
-                label="Midtrans"
-                ok={Boolean(health?.midtrans_ready)}
-              />
-              <HealthDot label="Resend" ok={Boolean(health?.resend_ready)} />
-              {health?.whatsapp_ready !== undefined && (
-                <HealthDot label="WA" ok={Boolean(health?.whatsapp_ready)} />
-              )}
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setHealthOpen((prev) => !prev)}
+                aria-expanded={healthOpen}
+                className={cn(
+                  "inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold transition-colors",
+                  allOk
+                    ? "bg-[#ECFDF5] text-[#047857] ring-1 ring-[#BFE8D6] hover:bg-[#D1FAE5]"
+                    : healthError
+                    ? "bg-[#FEF2F2] text-[#B91C1C] ring-1 ring-[#F6CFCF]"
+                    : "bg-[#FFFBEB] text-[#B45309] ring-1 ring-[#F3DFAE]"
+                )}
+              >
+                <span
+                  className={cn(
+                    "h-2 w-2 rounded-full",
+                    allOk
+                      ? "bg-[#047857]"
+                      : healthError
+                      ? "bg-[#B91C1C]"
+                      : "bg-[#B45309]"
+                  )}
+                />
+                <span>
+                  {healthError
+                    ? "Backend Offline"
+                    : `Sistem Aktif (${activeCount}/${totalCount})`}
+                </span>
+                <ChevronDown
+                  className={cn(
+                    "h-3.5 w-3.5 transition-transform duration-150",
+                    healthOpen && "rotate-180"
+                  )}
+                />
+              </button>
+
+              <AnimatePresence>
+                {healthOpen && (
+                  <motion.div
+                    initial={{ opacity: 0, y: 6, scale: 0.98 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    exit={{ opacity: 0, y: 4, scale: 0.98 }}
+                    transition={{ duration: 0.14 }}
+                    className="absolute right-0 top-9 z-40 w-56 rounded-xl border border-[#ECE8E4] bg-white p-3 shadow-[0_12px_32px_rgba(28,25,23,0.1)]"
+                  >
+                    <div className="mb-2 flex items-center justify-between text-xs font-semibold text-[#1C1917]">
+                      <span>Status Integrasi</span>
+                      <button
+                        type="button"
+                        onClick={() => setHealthOpen(false)}
+                        className="text-[#6B645E] hover:text-[#1C1917]"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                    <ul className="space-y-1.5 text-xs">
+                      {integrations.map((item) => (
+                        <li
+                          key={item.label}
+                          className="flex items-center justify-between"
+                        >
+                          <span className="text-[#6B645E]">{item.label}</span>
+                          <span
+                            className={cn(
+                              "inline-flex items-center gap-1 font-semibold",
+                              item.ok ? "text-[#047857]" : "text-[#9CA3AF]"
+                            )}
+                          >
+                            <span
+                              className={cn(
+                                "h-1.5 w-1.5 rounded-full",
+                                item.ok ? "bg-[#047857]" : "bg-[#D1D5DB]"
+                              )}
+                            />
+                            {item.ok ? "Aktif" : "Nonaktif"}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  </motion.div>
+                )}
+              </AnimatePresence>
             </div>
           </div>
 
@@ -349,36 +410,5 @@ export function AppShell({
         })}
       </nav>
     </div>
-  );
-}
-
-function HealthDot({
-  label,
-  ok,
-  error,
-}: {
-  label: string;
-  ok: boolean;
-  error?: boolean;
-}) {
-  return (
-    <span
-      className={cn(
-        "inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-medium transition-colors",
-        ok
-          ? "bg-[#ECFDF5] text-[#047857] ring-1 ring-[#BFE8D6]"
-          : error
-          ? "bg-[#FEF2F2] text-[#B91C1C] ring-1 ring-[#F6CFCF]"
-          : "bg-[#F5F3F0] text-[#6B645E] ring-1 ring-[#ECE8E4]"
-      )}
-    >
-      <span
-        className={cn(
-          "h-1.5 w-1.5 rounded-full",
-          ok ? "bg-[#047857]" : error ? "bg-[#B91C1C]" : "bg-[#9CA3AF]"
-        )}
-      />
-      {label}
-    </span>
   );
 }

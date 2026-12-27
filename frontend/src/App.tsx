@@ -28,7 +28,6 @@ const queryClient = new QueryClient({
 
 function KawalDealWorkspace() {
   const [activePage, setActivePage] = useState<NavPage>("command-center");
-  const [searchQuery, setSearchQuery] = useState("");
   const [prefilledPrompt, setPrefilledPrompt] = useState<{
     trigger: string;
     prompt: string;
@@ -61,8 +60,6 @@ function KawalDealWorkspace() {
       activePage={activePage}
       onNavigate={setActivePage}
       pendingApprovalCount={pendingApprovals.length}
-      searchQuery={searchQuery}
-      onSearchChange={setSearchQuery}
       health={health}
       healthError={healthError}
     >
@@ -85,7 +82,6 @@ function KawalDealWorkspace() {
 
           {activePage === "projects" && (
             <ProjectsPage
-              searchQuery={searchQuery}
               onStartNewBrief={() =>
                 goToCommandCenterWithPreset(
                   AGENT_PRESETS[0].trigger,
@@ -97,7 +93,6 @@ function KawalDealWorkspace() {
 
           {activePage === "invoices" && (
             <InvoicesPage
-              globalSearch={searchQuery}
               onIssueInvoice={() =>
                 goToCommandCenterWithPreset(
                   AGENT_PRESETS[1].trigger,
@@ -108,17 +103,11 @@ function KawalDealWorkspace() {
             />
           )}
 
-          {activePage === "schedules" && (
-            <ScheduledBillingsPage searchQuery={searchQuery} />
-          )}
+          {activePage === "schedules" && <ScheduledBillingsPage />}
 
-          {activePage === "rate-cards" && (
-            <RateCardsPage searchQuery={searchQuery} />
-          )}
+          {activePage === "rate-cards" && <RateCardsPage />}
 
-          {activePage === "notifications" && (
-            <NotificationsPage searchQuery={searchQuery} />
-          )}
+          {activePage === "notifications" && <NotificationsPage />}
         </motion.div>
       </AnimatePresence>
     </AppShell>
