@@ -1,13 +1,15 @@
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { motion } from "framer-motion";
+import { toast } from "sonner";
 import {
   api,
   type AgentStep,
   type ApprovalRequest,
   type HealthResponse,
 } from "@/lib/api";
-import { cn, formatIDR } from "@/lib/utils";
-import { StatusChip } from "@/components/ui/primitives";
+import { cn } from "@/lib/utils";
+import { AnimatedIDR, StatusChip } from "@/components/ui/primitives";
 import { ApprovalInboxCard } from "@/components/command-center/ApprovalInboxCard";
 import { LiveAgentTraceCard } from "@/components/command-center/LiveAgentTraceCard";
 import {
@@ -92,6 +94,9 @@ export function CommandCenterPage({
       setSteps([]);
       setStreamError(null);
       setIsStreaming(true);
+      toast.info("Agen AI mulai bekerja", {
+        description: "Pantau langkah reasoning secara langsung di Aktivitas agen.",
+      });
 
       esRef.current = api.streamRun(
         run.id,
@@ -170,18 +175,21 @@ export function CommandCenterPage({
       {/* 4-Column KPI Grid */}
       <section className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <KpiCard
+          index={0}
           label="Total masuk"
-          value={formatIDR(summary?.total_paid_idr ?? 0)}
+          amountIDR={summary?.total_paid_idr ?? 0}
           sub="Invoice berstatus lunas"
         />
         <KpiCard
+          index={1}
           label="Menunggu bayar"
-          value={formatIDR(summary?.total_pending_idr ?? 0)}
+          amountIDR={summary?.total_pending_idr ?? 0}
           sub={`${summary?.active_projects ?? 0} proyek aktif`}
         />
         <KpiCard
+          index={2}
           label="Jatuh tempo"
-          value={formatIDR(summary?.total_overdue_idr ?? 0)}
+          amountIDR={summary?.total_overdue_idr ?? 0}
           sub={
             (summary?.total_overdue_idr ?? 0) > 0
               ? "Perlu tindak lanjut"
@@ -190,8 +198,9 @@ export function CommandCenterPage({
           tone={(summary?.total_overdue_idr ?? 0) > 0 ? "danger" : "default"}
         />
         <KpiCard
+          index={3}
           label="Perlu persetujuan"
-          value={`${pendingApprovals.length} aksi`}
+          textValue={`${pendingApprovals.length} aksi`}
           sub={
             pendingApprovals.length > 0
               ? "Menunggu kamu"
@@ -248,28 +257,41 @@ export function CommandCenterPage({
 }
 
 function KpiCard({
+  index,
   label,
-  value,
+  amountIDR,
+  textValue,
   sub,
   tone = "default",
 }: {
+  index: number;
   label: string;
-  value: string;
+  amountIDR?: number;
+  textValue?: string;
   sub: string;
   tone?: "default" | "danger" | "warning";
 }) {
   return (
-    <div className="rounded-xl border border-[#ECE8E4] bg-white px-[18px] py-3.5">
+    <motion.div
+      initial={{ opacity: 0, y: 8 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{
+        duration: 0.28,
+        delay: index * 0.04,
+        ease: [0.22, 1, 0.36, 1],
+      }}
+      className="kd-card-hover rounded-xl border border-[#ECE8E4] bg-white px-[18px] py-3.5"
+    >
       <div className="text-[13px] font-medium text-[#6B645E]">{label}</div>
       <div
         className={cn(
-          "mt-1 text-2xl font-semibold leading-tight tracking-[-0.01em] tabular-nums",
+          "font-display mt-1 text-2xl font-semibold leading-tight tracking-[-0.01em] tabular-nums",
           tone === "danger" && "text-[#B91C1C]",
           tone === "warning" && "text-[#B45309]",
           tone === "default" && "text-[#1C1917]"
         )}
       >
-        {value}
+        {amountIDR !== undefined ? <AnimatedIDR value={amountIDR} /> : textValue}
       </div>
       <div
         className={cn(
@@ -281,7 +303,7 @@ function KpiCard({
       >
         {sub}
       </div>
-    </div>
+    </motion.div>
   );
 }
 

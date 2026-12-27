@@ -1,4 +1,5 @@
-import { Check, Loader2 } from "lucide-react";
+import { AnimatePresence, motion } from "framer-motion";
+import { Check, Loader2, Sparkles } from "lucide-react";
 import type { AgentStep } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { StatusChip } from "@/components/ui/primitives";
@@ -27,16 +28,36 @@ export function LiveAgentTraceCard({
   );
 
   return (
-    <section className="rounded-xl border border-[#ECE8E4] bg-white p-5">
+    <section className="kd-card-hover rounded-xl border border-[#ECE8E4] bg-white p-5">
       <div className="flex items-center justify-between gap-2">
         <h2 className="text-base font-semibold text-[#1C1917]">
           Aktivitas agen
         </h2>
-        <StatusChip tone={isStreaming ? "primary" : "primary"}>
+        <StatusChip tone="primary" bordered={isStreaming}>
           {isStreaming && <Loader2 className="h-3 w-3 animate-spin" />}
           {isStreaming ? "Berjalan" : "Langsung"}
         </StatusChip>
       </div>
+
+      {/* AI Thinking Shimmer Status Line */}
+      <AnimatePresence>
+        {isStreaming && (
+          <motion.div
+            initial={{ opacity: 0, height: 0 }}
+            animate={{ opacity: 1, height: "auto" }}
+            exit={{ opacity: 0, height: 0 }}
+            transition={{ duration: 0.2 }}
+            className="overflow-hidden"
+          >
+            <div className="mt-3 flex items-center gap-2 rounded-lg bg-[#EFF6FF]/70 px-3 py-2 text-xs font-semibold">
+              <Sparkles className="h-3.5 w-3.5 shrink-0 text-[#1D4ED8]" />
+              <span className="kd-shimmer-text">
+                Agen sedang berpikir &amp; mengeksekusi tool secara real-time...
+              </span>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {streamError && (
         <div className="mt-3 rounded-lg border border-[#F6CFCF] bg-[#FEF2F2] px-3 py-2 text-xs text-[#B91C1C]">
@@ -54,68 +75,76 @@ export function LiveAgentTraceCard({
         </div>
       ) : (
         <ol className="mt-4 space-y-0">
-          {steps.map((step, idx) => {
-            const isLast = idx === steps.length - 1;
-            const isGate = step.step_type === "approval_gate";
-            const isFinal = step.step_type === "final";
+          <AnimatePresence initial={false}>
+            {steps.map((step, idx) => {
+              const isLast = idx === steps.length - 1;
+              const isGate = step.step_type === "approval_gate";
+              const isFinal = step.step_type === "final";
 
-            return (
-              <li key={step.id || `${step.step_number}-${idx}`} className="relative flex gap-3 pb-4 last:pb-0">
-                {/* Connector line */}
-                {!isLast && (
-                  <span
-                    aria-hidden="true"
-                    className="absolute left-[9px] top-5 bottom-0 w-px bg-[#DAD5CF]"
-                  />
-                )}
-
-                {/* Status circle */}
-                <span
-                  className={cn(
-                    "relative z-10 mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full",
-                    isGate
-                      ? "border-2 border-[#B45309] bg-[#FFFBEB]"
-                      : isFinal || !isLast || !isStreaming
-                      ? "border border-[#BFE8D6] bg-[#ECFDF5] text-[#047857]"
-                      : "border border-[#BFDBFE] bg-[#EFF6FF] text-[#1D4ED8]"
-                  )}
+              return (
+                <motion.li
+                  key={step.id || `${step.step_number}-${idx}`}
+                  initial={{ opacity: 0, y: 8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+                  className="relative flex gap-3 pb-4 last:pb-0"
                 >
-                  {isGate ? (
-                    <span className="h-2 w-2 rounded-full bg-[#B45309]" />
-                  ) : isLast && isStreaming ? (
-                    <Loader2 className="h-3 w-3 animate-spin" />
-                  ) : (
-                    <Check className="h-3 w-3 stroke-[2.5]" />
+                  {/* Connector line */}
+                  {!isLast && (
+                    <span
+                      aria-hidden="true"
+                      className="absolute left-[9px] top-5 bottom-0 w-px bg-[#DAD5CF]"
+                    />
                   )}
-                </span>
 
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-baseline justify-between gap-2">
-                    <span className="text-[13px] font-semibold text-[#1C1917]">
-                      {STEP_LABELS[step.step_type] || step.step_type}
-                      {step.tool_name && (
-                        <span className="font-mono-code ml-1.5 text-[11.5px] font-medium text-[#1D4ED8]">
-                          {step.tool_name}
-                        </span>
-                      )}
-                    </span>
-                    <span className="text-xs text-[#6B645E] tabular-nums">
-                      #{step.step_number}
-                    </span>
+                  {/* Status circle */}
+                  <span
+                    className={cn(
+                      "relative z-10 mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full",
+                      isGate
+                        ? "border-2 border-[#B45309] bg-[#FFFBEB]"
+                        : isFinal || !isLast || !isStreaming
+                        ? "border border-[#BFE8D6] bg-[#ECFDF5] text-[#047857]"
+                        : "border border-[#BFDBFE] bg-[#EFF6FF] text-[#1D4ED8]"
+                    )}
+                  >
+                    {isGate ? (
+                      <span className="h-2 w-2 animate-pulse rounded-full bg-[#B45309]" />
+                    ) : isLast && isStreaming ? (
+                      <Loader2 className="h-3 w-3 animate-spin" />
+                    ) : (
+                      <Check className="h-3 w-3 stroke-[2.5]" />
+                    )}
+                  </span>
+
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-baseline justify-between gap-2">
+                      <span className="text-[13px] font-semibold text-[#1C1917]">
+                        {STEP_LABELS[step.step_type] || step.step_type}
+                        {step.tool_name && (
+                          <span className="font-mono-code ml-1.5 text-[11.5px] font-medium text-[#1D4ED8]">
+                            {step.tool_name}
+                          </span>
+                        )}
+                      </span>
+                      <span className="text-xs text-[#6B645E] tabular-nums">
+                        #{step.step_number}
+                      </span>
+                    </div>
+                    <p className="mt-0.5 text-[13px] leading-snug text-[#6B645E]">
+                      {step.content}
+                    </p>
                   </div>
-                  <p className="mt-0.5 text-[13px] leading-snug text-[#6B645E]">
-                    {step.content}
-                  </p>
-                </div>
-              </li>
-            );
-          })}
+                </motion.li>
+              );
+            })}
+          </AnimatePresence>
         </ol>
       )}
 
       {technicalPayloads.length > 0 && (
         <details className="mt-4 border-t border-[#ECE8E4] pt-3">
-          <summary className="cursor-pointer text-xs font-medium text-[#6B645E] hover:text-[#1C1917]">
+          <summary className="cursor-pointer text-xs font-medium text-[#6B645E] transition-colors hover:text-[#1C1917]">
             Lihat detail teknis (tool call dan JSON)
           </summary>
           <pre className="font-mono-code mt-2 max-h-48 overflow-auto rounded-lg bg-[#F5F3F0] p-3 text-xs text-[#1C1917]">

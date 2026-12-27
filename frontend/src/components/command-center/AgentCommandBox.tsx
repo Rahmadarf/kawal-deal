@@ -53,7 +53,7 @@ export function AgentCommandBox({
   errorMessage,
 }: AgentCommandBoxProps) {
   return (
-    <section className="rounded-xl border border-[#ECE8E4] bg-white p-5">
+    <section className="kd-card-hover rounded-xl border border-[#ECE8E4] bg-white p-5">
       <h2 className="text-base font-semibold text-[#1C1917]">
         Mulai tugas baru
       </h2>
@@ -67,16 +67,16 @@ export function AgentCommandBox({
               type="button"
               onClick={() => onSelectPreset(preset)}
               className={cn(
-                "flex min-h-[42px] w-full items-center justify-between rounded-lg border px-3.5 text-left text-[13px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2563EB]",
+                "group flex min-h-[42px] w-full items-center justify-between rounded-lg border px-3.5 text-left text-[13px] font-medium transition-all duration-150 active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2563EB]",
                 active
                   ? "border-[#BFDBFE] bg-[#EFF6FF] font-semibold text-[#1E40AF]"
-                  : "border-[#ECE8E4] bg-white text-[#1C1917] hover:bg-[#F5F3F0]"
+                  : "border-[#ECE8E4] bg-white text-[#1C1917] hover:border-[#DAD5CF] hover:bg-[#F5F3F0]"
               )}
             >
               <span>{preset.label}</span>
               <ChevronRight
                 className={cn(
-                  "h-4 w-4 shrink-0",
+                  "h-4 w-4 shrink-0 transition-transform duration-150 group-hover:translate-x-0.5",
                   active ? "text-[#1D4ED8]" : "text-[#6B645E]"
                 )}
               />

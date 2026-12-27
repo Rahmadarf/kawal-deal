@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import { AnimatePresence, motion } from "framer-motion";
+import { toast } from "sonner";
 import {
   AlertCircle,
   CheckCircle2,
@@ -21,6 +23,7 @@ import {
   parseShortIDR,
 } from "@/lib/utils";
 import {
+  AnimatedIDR,
   Button,
   EmptyState,
   SegmentedTabs,
@@ -263,17 +266,24 @@ function PendingApprovalEditor({
     setErrorMsg(null);
     try {
       await onApprove(draft);
+      toast.success("Aksi disetujui dan terkirim!", {
+        description: `${req.title} berhasil dieksekusi.`,
+      });
     } catch (err) {
       if (err instanceof ApiError && err.status === 409) {
-        setErrorMsg(
-          "Permintaan ini sudah diproses sebelumnya (409 Conflict). Tidak ada pengiriman ganda."
-        );
+        const msg =
+          "Permintaan ini sudah diproses sebelumnya (409 Conflict). Tidak ada pengiriman ganda.";
+        setErrorMsg(msg);
+        toast.warning("Aksi sudah diproses sebelumnya", {
+          description: "Tidak ada pengiriman ganda yang dilakukan.",
+        });
       } else {
-        setErrorMsg(
+        const msg =
           err instanceof Error
             ? err.message
-            : "Gagal mengeksekusi aksi. Coba lagi."
-        );
+            : "Gagal mengeksekusi aksi. Coba lagi.";
+        setErrorMsg(msg);
+        toast.error("Gagal mengeksekusi aksi", { description: msg });
       }
     } finally {
       setIsSubmitting(false);
@@ -286,10 +296,14 @@ function PendingApprovalEditor({
     setErrorMsg(null);
     try {
       await onReject(req.id, "Ditolak oleh freelancer dari Approval Inbox");
+      toast.info("Aksi agen ditolak", {
+        description: "Tidak ada email, WhatsApp, atau PDF yang dikirim.",
+      });
     } catch (err) {
-      setErrorMsg(
-        err instanceof Error ? err.message : "Gagal menolak permintaan."
-      );
+      const msg =
+        err instanceof Error ? err.message : "Gagal menolak permintaan.";
+      setErrorMsg(msg);
+      toast.error("Gagal menolak aksi", { description: msg });
     } finally {
       setIsRejecting(false);
     }
@@ -307,7 +321,12 @@ function PendingApprovalEditor({
   const invoiceNumber = String(draft.invoice_number ?? "");
 
   return (
-    <article className="kd-approval-shadow rounded-xl border border-[#F3DFAE] bg-white p-5 sm:p-6">
+    <motion.article
+      initial={{ opacity: 0, y: 8 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
+      className="kd-approval-shadow rounded-xl border border-[#F3DFAE] bg-white p-5 sm:p-6"
+    >
       {/* Header */}
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
@@ -445,8 +464,8 @@ function PendingApprovalEditor({
         {currentTotal > 0 && (
           <div className="sm:text-right">
             <div className="text-xs font-medium text-[#6B645E]">Total</div>
-            <div className="mt-0.5 text-xl font-semibold leading-tight text-[#1C1917] tabular-nums">
-              {formatIDR(currentTotal)}
+            <div className="font-display mt-0.5 text-xl font-semibold leading-tight text-[#1C1917] tabular-nums">
+              <AnimatedIDR value={currentTotal} />
             </div>
             <div
               className={cn(
@@ -473,8 +492,16 @@ function PendingApprovalEditor({
           ]}
         />
 
-        {channelTab === "email" ? (
-          <div className="mt-3 space-y-3">
+        <AnimatePresence mode="wait">
+          {channelTab === "email" ? (
+            <motion.div
+              key="email"
+              initial={{ opacity: 0, y: 4 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -4 }}
+              transition={{ duration: 0.15 }}
+              className="mt-3 space-y-3"
+            >
             <div className="grid gap-3 sm:grid-cols-2">
               <div>
                 <label className="mb-1 block text-[13px] font-medium text-[#6B645E]">
@@ -523,9 +550,16 @@ function PendingApprovalEditor({
                 </span>
               </div>
             )}
-          </div>
-        ) : (
-          <div className="mt-3 space-y-3">
+            </motion.div>
+          ) : (
+            <motion.div
+              key="whatsapp"
+              initial={{ opacity: 0, y: 4 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -4 }}
+              transition={{ duration: 0.15 }}
+              className="mt-3 space-y-3"
+            >
             <div>
               <label className="mb-1 block text-[13px] font-medium text-[#6B645E]">
                 Nomor WhatsApp
@@ -552,8 +586,9 @@ function PendingApprovalEditor({
                 placeholder="Pesan ringkas untuk dikirim via WhatsApp..."
               />
             </div>
-          </div>
-        )}
+            </motion.div>
+          )}
+        </AnimatePresence>
       </div>
 
       {/* Collapsible Raw Payload Preview */}
@@ -596,7 +631,7 @@ function PendingApprovalEditor({
           {isRejecting ? "Menolak..." : "Tolak"}
         </Button>
       </div>
-    </article>
+    </motion.article>
   );
 }
 
