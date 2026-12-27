@@ -4,6 +4,7 @@ import (
 	"context"
 	"log"
 	"net/http"
+	"strings"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/labstack/echo/v4"
@@ -14,6 +15,7 @@ import (
 	"kawaldeal-backend/internal/config"
 	"kawaldeal-backend/internal/database"
 	"kawaldeal-backend/internal/handlers"
+	"kawaldeal-backend/internal/scheduler"
 	"kawaldeal-backend/internal/services"
 )
 
@@ -45,14 +47,23 @@ func main() {
 	tgRunner := bot.NewTelegramRunner(telegramSvc, db, orch)
 	tgRunner.Start(context.Background())
 
-	h := handlers.New(cfg, db, orch, midtransSvc, telegramSvc)
+	billingWorker := scheduler.NewBillingScheduler(db, orch)
+	billingWorker.Start(context.Background())
+
+	h := handlers.New(cfg, db, orch, midtransSvc, telegramSvc, whatsappSvc)
 
 	e := echo.New()
 	e.HideBanner = true
 	e.Use(middleware.Logger())
 	e.Use(middleware.Recover())
+	origins := []string{"http://localhost:5173"}
+	for _, raw := range strings.Split(cfg.FrontendURL, ",") {
+		if trimmed := strings.TrimRight(strings.TrimSpace(raw), "/"); trimmed != "" && trimmed != "http://localhost:5173" {
+			origins = append(origins, trimmed)
+		}
+	}
 	e.Use(middleware.CORSWithConfig(middleware.CORSConfig{
-		AllowOrigins: []string{cfg.FrontendURL, "http://localhost:5173"},
+		AllowOrigins: origins,
 		AllowMethods: []string{http.MethodGet, http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete, http.MethodOptions},
 		AllowHeaders: []string{echo.HeaderOrigin, echo.HeaderContentType, echo.HeaderAccept, echo.HeaderAuthorization},
 	}))
@@ -69,6 +80,12 @@ func main() {
 	api.GET("/projects", h.ListProjects)
 	api.GET("/invoices", h.ListInvoices)
 	api.GET("/notifications", h.ListNotifications)
+
+	// Scheduled Billings (Jadwal Tagihan Otomatis)
+	api.GET("/scheduled-billings", h.ListScheduledBillings)
+	api.POST("/scheduled-billings", h.CreateScheduledBilling)
+	api.PATCH("/scheduled-billings/:id/status", h.UpdateScheduledBillingStatus)
+	api.DELETE("/scheduled-billings/:id", h.DeleteScheduledBilling)
 
 	// AI Agent & Live Trace (SSE)
 	api.POST("/agent/runs", h.StartAgentRun)

@@ -390,6 +390,8 @@ func (o *Orchestrator) ExecuteApprovedTool(ctx context.Context, req *models.Appr
 			"email_id":         emailID,
 			"email_warning":    errString(emailErr),
 			"whatsapp_ref":     waRef,
+			"whatsapp_id":      waRef,
+			"whatsapp_status":  channelStatus(in.ClientPhone, waErr),
 			"whatsapp_warning": errString(waErr),
 		}
 		o.updateRunStatus(ctx, req.RunID, "completed", "Quotation disetujui, disimpan ke database, dan dikirim via Email + WhatsApp.")
@@ -488,6 +490,8 @@ func (o *Orchestrator) ExecuteApprovedTool(ctx context.Context, req *models.Appr
 			"email_id":         emailID,
 			"email_warning":    errString(emailErr),
 			"whatsapp_ref":     waRef,
+			"whatsapp_id":      waRef,
+			"whatsapp_status":  channelStatus(in.ClientPhone, waErr),
 			"whatsapp_warning": errString(waErr),
 			"db_warning":       errString(dbErr),
 		}
@@ -540,6 +544,8 @@ func (o *Orchestrator) ExecuteApprovedTool(ctx context.Context, req *models.Appr
 			"email_id":         emailID,
 			"email_warning":    errString(emailErr),
 			"whatsapp_ref":     waRef,
+			"whatsapp_id":      waRef,
+			"whatsapp_status":  channelStatus(in.ClientPhone, waErr),
 			"whatsapp_warning": errString(waErr),
 		}
 		o.updateRunStatus(ctx, req.RunID, "completed", "Pengingat penagihan berhasil dikirim via Email + WhatsApp.")
@@ -682,7 +688,7 @@ func (o *Orchestrator) logNotification(ctx context.Context, userID, clientID, in
 }
 
 func (o *Orchestrator) updateRunStatus(ctx context.Context, runID, status, finalAnswer string) {
-	if o.db == nil {
+	if o.db == nil || runID == "" {
 		return
 	}
 	_, _ = o.db.Exec(ctx, `UPDATE agent_runs SET status = $1, final_answer = $2 WHERE id = $3`, status, finalAnswer, runID)
@@ -693,4 +699,14 @@ func errString(err error) string {
 		return ""
 	}
 	return err.Error()
+}
+
+func channelStatus(recipient string, err error) string {
+	if recipient == "" {
+		return "skipped"
+	}
+	if err != nil {
+		return "failed"
+	}
+	return "sent"
 }

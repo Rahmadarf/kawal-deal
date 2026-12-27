@@ -130,6 +130,7 @@ erDiagram
 | 8 | `agent_steps` | Jejak langkah *Live Agent Trace* | `step_type IN ('thought', 'tool_call', 'tool_result', 'approval_gate', 'final')`, payload tersimpan dalam `JSONB` |
 | 9 | `approval_requests` | Antrean *Human-in-the-Loop* | `status IN ('pending', 'approved', 'rejected', 'executed')`. `payload` menyimpan argumen *Critical Tool* yang dapat diedit manusia sebelum dieksekusi |
 | 10 | `notification_logs` | Sistem pencatatan pemberitahuan (Email & WA) | `channel IN ('email', 'whatsapp')`, `status IN ('sent', 'failed')`, menyimpan `recipient`, `subject`, `message_body`, `provider_ref`, dan `error_message` (migrasi `002_whatsapp_notifications.sql`) |
+| 11 | `scheduled_billings` | Jadwal penagihan otomatis multi-klien | `status IN ('scheduled', 'sent', 'paid', 'cancelled')`, `billing_date`, `due_date`, `pre_approved` (eksekusi otomatis vs *Approval Gate*), `auto_wa_on_paid`, dan relasi `invoice_id` (migrasi `003_scheduled_billings.sql`) |
 
 ## 3. Indeks
 
