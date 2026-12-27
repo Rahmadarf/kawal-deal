@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { motion } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
 import { toast } from "sonner";
 import {
   api,
@@ -9,7 +9,7 @@ import {
   type HealthResponse,
 } from "@/lib/api";
 import { cn } from "@/lib/utils";
-import { AnimatedIDR, StatusChip } from "@/components/ui/primitives";
+import { AnimatedIDR } from "@/components/ui/primitives";
 import { ApprovalInboxCard } from "@/components/command-center/ApprovalInboxCard";
 import { LiveAgentTraceCard } from "@/components/command-center/LiveAgentTraceCard";
 import {
@@ -159,19 +159,20 @@ export function CommandCenterPage({
     ? 4
     : 1;
 
+  const showProgressBar =
+    isStreaming || pendingApprovals.length > 0 || steps.length > 0;
+
   return (
     <div className="space-y-4">
       {/* Page Header */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div>
           <h1 className="text-[26px] font-semibold leading-tight tracking-[-0.01em] text-[#1C1917]">
             Command Center
           </h1>
-          <StatusChip
-            tone={health?.status === "ok" ? "success" : "neutral"}
-          >
-            {health?.status === "ok" ? "Agen aktif" : "Menghubungkan..."}
-          </StatusChip>
+          <p className="mt-0.5 text-[13px] text-[#6B645E]">
+            Pantau arus kas, jalankan agen AI, dan setujui aksi klien dari satu layar.
+          </p>
         </div>
       </div>
 
@@ -213,8 +214,20 @@ export function CommandCenterPage({
         />
       </section>
 
-      {/* 4-Step Workflow Progress Bar */}
-      <WorkflowProgressBar currentStep={currentStepIndex} />
+      {/* Contextual 4-Step Workflow Progress Bar (only shown when active/pending) */}
+      <AnimatePresence>
+        {showProgressBar && (
+          <motion.div
+            initial={{ opacity: 0, height: 0 }}
+            animate={{ opacity: 1, height: "auto" }}
+            exit={{ opacity: 0, height: 0 }}
+            transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+            className="overflow-hidden"
+          >
+            <WorkflowProgressBar currentStep={currentStepIndex} />
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {health && health.database !== "connected" && (
         <div
