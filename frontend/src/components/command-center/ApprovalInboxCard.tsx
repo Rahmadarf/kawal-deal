@@ -3,11 +3,15 @@ import { AnimatePresence, motion } from "framer-motion";
 import { toast } from "sonner";
 import {
   AlertCircle,
+  CheckCheck,
   CheckCircle2,
+  Eye,
   ExternalLink,
   FileText,
   Mail,
   MessageSquare,
+  Pencil,
+  Sparkles,
   XCircle,
 } from "lucide-react";
 import {
@@ -19,12 +23,15 @@ import {
   cn,
   formatDateTimeWIB,
   formatIDR,
-  formatNumberID,
-  parseShortIDR,
 } from "@/lib/utils";
+import {
+  getEmailTemplates,
+  getWhatsAppTemplates,
+} from "@/lib/messageTemplates";
 import {
   AnimatedIDR,
   Button,
+  CurrencyInput,
   EmptyState,
   SegmentedTabs,
   StatusChip,
@@ -204,6 +211,7 @@ function PendingApprovalEditor({
     () => ({ ...(req.payload || {}) })
   );
   const [channelTab, setChannelTab] = useState<"email" | "whatsapp">("email");
+  const [editorMode, setEditorMode] = useState<"edit" | "preview">("edit");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isRejecting, setIsRejecting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -239,10 +247,9 @@ function PendingApprovalEditor({
     setDraft((prev) => ({ ...prev, [key]: value }));
   };
 
-  const updateItemAmount = (index: number, rawInput: string) => {
-    const parsed = parseShortIDR(rawInput);
+  const updateItemAmount = (index: number, nextAmount: number) => {
     const nextItems = items.map((item, idx) =>
-      idx === index ? { ...item, amount_idr: parsed } : item
+      idx === index ? { ...item, amount_idr: nextAmount } : item
     );
     const nextTotal = nextItems.reduce(
       (sum, item) => sum + (Number(item.amount_idr) || 0),
@@ -319,6 +326,20 @@ function PendingApprovalEditor({
   const dueDate = String(draft.due_date ?? "");
   const tone = String(draft.tone ?? "");
   const invoiceNumber = String(draft.invoice_number ?? "");
+  const paymentUrl = String(draft.payment_url ?? "");
+
+  const templateCtx = {
+    toolName: req.tool_name,
+    clientName,
+    projectTitle,
+    totalIDR: currentTotal,
+    dueDate,
+    invoiceNumber,
+    paymentUrl,
+    items,
+  };
+  const emailTemplates = getEmailTemplates(templateCtx);
+  const waTemplates = getWhatsAppTemplates(templateCtx);
 
   return (
     <motion.article
@@ -373,18 +394,12 @@ function PendingApprovalEditor({
                 {item.name}
                 {item.percentage !== undefined ? ` (${item.percentage}%)` : ""}
               </label>
-              <div className="mt-1 flex items-center rounded-lg border border-[#DAD5CF] bg-white px-2.5 focus-within:border-[#2563EB] focus-within:ring-2 focus-within:ring-[#EFF6FF]">
-                <span className="text-xs font-medium text-[#6B645E]">Rp</span>
-                <input
-                  type="text"
-                  inputMode="numeric"
-                  defaultValue={formatNumberID(item.amount_idr)}
-                  key={`${req.id}-item-${idx}-${item.amount_idr}`}
-                  onBlur={(e) => updateItemAmount(idx, e.target.value)}
-                  aria-label={item.name}
-                  className="h-8 w-full bg-transparent text-right text-sm font-semibold text-[#1C1917] tabular-nums focus:outline-none"
-                />
-              </div>
+              <CurrencyInput
+                value={Number(item.amount_idr) || 0}
+                onChange={(val) => updateItemAmount(idx, val)}
+                ariaLabel={item.name}
+                className="mt-1 h-8"
+              />
             </div>
           ))}
 
@@ -396,25 +411,18 @@ function PendingApprovalEditor({
                 <label className="block text-xs font-medium text-[#6B645E]">
                   Nominal tagihan
                 </label>
-                <div className="mt-1 flex items-center rounded-lg border border-[#DAD5CF] bg-white px-2.5 focus-within:border-[#2563EB] focus-within:ring-2 focus-within:ring-[#EFF6FF]">
-                  <span className="text-xs font-medium text-[#6B645E]">Rp</span>
-                  <input
-                    type="text"
-                    inputMode="numeric"
-                    defaultValue={formatNumberID(currentTotal)}
-                    key={`${req.id}-amt-${currentTotal}`}
-                    onBlur={(e) => {
-                      const val = parseShortIDR(e.target.value);
-                      if (draft.amount_idr !== undefined) {
-                        updateField("amount_idr", val);
-                      } else {
-                        updateField("total_idr", val);
-                      }
-                    }}
-                    aria-label="Nominal tagihan"
-                    className="h-8 w-full bg-transparent text-right text-sm font-semibold text-[#1C1917] tabular-nums focus:outline-none"
-                  />
-                </div>
+                <CurrencyInput
+                  value={currentTotal}
+                  onChange={(val) => {
+                    if (draft.amount_idr !== undefined) {
+                      updateField("amount_idr", val);
+                    } else {
+                      updateField("total_idr", val);
+                    }
+                  }}
+                  ariaLabel="Nominal tagihan"
+                  className="mt-1 h-8"
+                />
               </div>
               {dueDate && (
                 <div>
@@ -481,111 +489,253 @@ function PendingApprovalEditor({
         )}
       </div>
 
-      {/* Channel Tabs (Email + PDF | WhatsApp) */}
+      {/* Channel Tabs (Email + PDF | WhatsApp) + Edit/Preview Toggle */}
       <div className="mt-4">
-        <SegmentedTabs
-          value={channelTab}
-          onChange={setChannelTab}
-          options={[
-            { value: "email", label: "Email + PDF" },
-            { value: "whatsapp", label: "WhatsApp" },
-          ]}
-        />
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <SegmentedTabs
+            value={channelTab}
+            onChange={setChannelTab}
+            options={[
+              { value: "email", label: "Email + PDF" },
+              { value: "whatsapp", label: "WhatsApp" },
+            ]}
+          />
+
+          <div className="inline-flex items-center rounded-lg border border-[#ECE8E4] bg-[#F5F3F0] p-0.5 text-xs">
+            <button
+              type="button"
+              onClick={() => setEditorMode("edit")}
+              className={cn(
+                "inline-flex items-center gap-1 rounded-md px-2.5 py-1 font-medium transition-colors",
+                editorMode === "edit"
+                  ? "bg-white font-semibold text-[#1C1917] shadow-2xs"
+                  : "text-[#6B645E] hover:text-[#1C1917]"
+              )}
+            >
+              <Pencil className="h-3 w-3" />
+              Edit
+            </button>
+            <button
+              type="button"
+              onClick={() => setEditorMode("preview")}
+              className={cn(
+                "inline-flex items-center gap-1 rounded-md px-2.5 py-1 font-medium transition-colors",
+                editorMode === "preview"
+                  ? "bg-white font-semibold text-[#1D4ED8] shadow-2xs"
+                  : "text-[#6B645E] hover:text-[#1C1917]"
+              )}
+            >
+              <Eye className="h-3 w-3" />
+              Pratinjau
+            </button>
+          </div>
+        </div>
 
         <AnimatePresence mode="wait">
           {channelTab === "email" ? (
             <motion.div
-              key="email"
+              key={`email-${editorMode}`}
               initial={{ opacity: 0, y: 4 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -4 }}
               transition={{ duration: 0.15 }}
               className="mt-3 space-y-3"
             >
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div>
-                <label className="mb-1 block text-[13px] font-medium text-[#6B645E]">
-                  Kepada
-                </label>
-                <input
-                  type="email"
-                  value={clientEmail}
-                  onChange={(e) => updateField("client_email", e.target.value)}
-                  className="kd-input h-9 w-full px-3 text-sm"
-                  placeholder="klien@perusahaan.demo"
-                />
-              </div>
-              <div>
-                <label className="mb-1 block text-[13px] font-medium text-[#6B645E]">
-                  Subjek
-                </label>
-                <input
-                  type="text"
-                  value={emailSubject}
-                  onChange={(e) => updateField("email_subject", e.target.value)}
-                  className="kd-input h-9 w-full px-3 text-sm"
-                />
-              </div>
-            </div>
-
-            <div>
-              <label className="mb-1 block text-[13px] font-medium text-[#6B645E]">
-                Isi email
-              </label>
-              <textarea
-                rows={7}
-                value={emailBody}
-                onChange={(e) => updateField("email_body", e.target.value)}
-                className="kd-input w-full p-3 text-sm leading-relaxed"
-              />
-            </div>
-
-            {req.tool_name !== "send_overdue_followup" && (
-              <div className="inline-flex items-center gap-2 rounded-md bg-[#F5F3F0] px-2.5 py-1.5 text-[12.5px] text-[#1C1917]">
-                <FileText className="h-3.5 w-3.5 text-[#1D4ED8]" />
-                <span className="font-mono-code font-medium">
-                  {req.tool_name === "send_quotation_to_client"
-                    ? "Quotation-PDF (auto-generated)"
-                    : "Invoice-PDF + Midtrans Payment Link"}
+              {/* Quick Professional Templates */}
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="inline-flex items-center gap-1 text-xs font-medium text-[#6B645E]">
+                  <Sparkles className="h-3 w-3 text-[#1D4ED8]" />
+                  Template:
                 </span>
+                {emailTemplates.map((tpl) => (
+                  <button
+                    key={tpl.id}
+                    type="button"
+                    onClick={() => {
+                      if (tpl.subject) updateField("email_subject", tpl.subject);
+                      updateField("email_body", tpl.body);
+                      toast.success(`Template "${tpl.label}" diterapkan`);
+                    }}
+                    className="rounded-full border border-[#BFDBFE] bg-[#EFF6FF] px-2.5 py-0.5 text-xs font-medium text-[#1D4ED8] transition-colors hover:bg-[#DBEAFE]"
+                  >
+                    {tpl.label}
+                  </button>
+                ))}
               </div>
-            )}
+
+              {editorMode === "edit" ? (
+                <>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <div>
+                      <label className="mb-1 block text-[13px] font-medium text-[#6B645E]">
+                        Kepada
+                      </label>
+                      <input
+                        type="email"
+                        value={clientEmail}
+                        onChange={(e) =>
+                          updateField("client_email", e.target.value)
+                        }
+                        className="kd-input h-9 w-full px-3 text-sm"
+                        placeholder="klien@perusahaan.demo"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-[13px] font-medium text-[#6B645E]">
+                        Subjek
+                      </label>
+                      <input
+                        type="text"
+                        value={emailSubject}
+                        onChange={(e) =>
+                          updateField("email_subject", e.target.value)
+                        }
+                        className="kd-input h-9 w-full px-3 text-sm"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="mb-1 block text-[13px] font-medium text-[#6B645E]">
+                      Isi email
+                    </label>
+                    <textarea
+                      rows={8}
+                      value={emailBody}
+                      onChange={(e) => updateField("email_body", e.target.value)}
+                      className="kd-input w-full p-3 text-sm leading-relaxed"
+                    />
+                  </div>
+                </>
+              ) : (
+                <div className="overflow-hidden rounded-xl border border-[#ECE8E4] bg-white">
+                  <div className="border-b border-[#ECE8E4] bg-[#F5F3F0]/70 px-4 py-3 text-xs">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-semibold text-[#1C1917]">
+                        KawalDeal Studio
+                      </span>
+                      <span className="text-[#6B645E]">Pratinjau Email</span>
+                    </div>
+                    <div className="mt-1 text-[#6B645E]">
+                      Kepada:{" "}
+                      <span className="font-medium text-[#1C1917]">
+                        {clientEmail || "—"}
+                      </span>
+                    </div>
+                    <div className="mt-0.5 font-semibold text-[#1C1917]">
+                      {emailSubject || "(Tanpa subjek)"}
+                    </div>
+                  </div>
+                  <div className="space-y-3 p-4 text-[13px] leading-relaxed text-[#1C1917]">
+                    <div className="whitespace-pre-wrap">
+                      {emailBody || "Isi email masih kosong."}
+                    </div>
+                    {currentTotal > 0 && (
+                      <div className="rounded-lg border border-[#ECE8E4] bg-[#F5F3F0] p-3 text-xs">
+                        <div className="font-semibold text-[#1C1917]">
+                          Ringkasan Finansial
+                        </div>
+                        <div className="mt-1 flex items-center justify-between">
+                          <span className="text-[#6B645E]">Total</span>
+                          <span className="font-display text-sm font-semibold text-[#1D4ED8] tabular-nums">
+                            {formatIDR(currentTotal)}
+                          </span>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {req.tool_name !== "send_overdue_followup" && (
+                <div className="inline-flex items-center gap-2 rounded-md bg-[#F5F3F0] px-2.5 py-1.5 text-[12.5px] text-[#1C1917]">
+                  <FileText className="h-3.5 w-3.5 text-[#1D4ED8]" />
+                  <span className="font-mono-code font-medium">
+                    {req.tool_name === "send_quotation_to_client"
+                      ? "Quotation-PDF (auto-generated)"
+                      : "Invoice-PDF + Midtrans Payment Link"}
+                  </span>
+                </div>
+              )}
             </motion.div>
           ) : (
             <motion.div
-              key="whatsapp"
+              key={`whatsapp-${editorMode}`}
               initial={{ opacity: 0, y: 4 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -4 }}
               transition={{ duration: 0.15 }}
               className="mt-3 space-y-3"
             >
-            <div>
-              <label className="mb-1 block text-[13px] font-medium text-[#6B645E]">
-                Nomor WhatsApp
-              </label>
-              <input
-                type="text"
-                value={clientPhone}
-                onChange={(e) => updateField("client_phone", e.target.value)}
-                className="kd-input h-9 w-full px-3 text-sm"
-                placeholder="6281200000003"
-              />
-            </div>
-            <div>
-              <label className="mb-1 block text-[13px] font-medium text-[#6B645E]">
-                Isi pesan WhatsApp
-              </label>
-              <textarea
-                rows={7}
-                value={whatsappMessage}
-                onChange={(e) =>
-                  updateField("whatsapp_message", e.target.value)
-                }
-                className="kd-input w-full p-3 text-sm leading-relaxed"
-                placeholder="Pesan ringkas untuk dikirim via WhatsApp..."
-              />
-            </div>
+              {/* Quick WA Templates */}
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="inline-flex items-center gap-1 text-xs font-medium text-[#6B645E]">
+                  <Sparkles className="h-3 w-3 text-[#047857]" />
+                  Template WA:
+                </span>
+                {waTemplates.map((tpl) => (
+                  <button
+                    key={tpl.id}
+                    type="button"
+                    onClick={() => {
+                      updateField("whatsapp_message", tpl.body);
+                      toast.success(`Template WA "${tpl.label}" diterapkan`);
+                    }}
+                    className="rounded-full border border-[#BFE8D6] bg-[#ECFDF5] px-2.5 py-0.5 text-xs font-medium text-[#047857] transition-colors hover:bg-[#D1FAE5]"
+                  >
+                    {tpl.label}
+                  </button>
+                ))}
+              </div>
+
+              {editorMode === "edit" ? (
+                <>
+                  <div>
+                    <label className="mb-1 block text-[13px] font-medium text-[#6B645E]">
+                      Nomor WhatsApp
+                    </label>
+                    <input
+                      type="text"
+                      value={clientPhone}
+                      onChange={(e) =>
+                        updateField("client_phone", e.target.value)
+                      }
+                      className="kd-input h-9 w-full px-3 text-sm"
+                      placeholder="6281200000003"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[13px] font-medium text-[#6B645E]">
+                      Isi pesan WhatsApp
+                    </label>
+                    <textarea
+                      rows={8}
+                      value={whatsappMessage}
+                      onChange={(e) =>
+                        updateField("whatsapp_message", e.target.value)
+                      }
+                      className="kd-input w-full p-3 text-sm leading-relaxed"
+                      placeholder="Pesan ringkas untuk dikirim via WhatsApp..."
+                    />
+                  </div>
+                </>
+              ) : (
+                <div className="rounded-xl border border-[#ECE8E4] bg-[#F5F3F0] p-4">
+                  <div className="mb-2 flex items-center justify-between text-xs text-[#6B645E]">
+                    <span>Tujuan: {clientPhone || "—"}</span>
+                    <span>Pratinjau WhatsApp</span>
+                  </div>
+                  <div className="ml-auto max-w-[92%] rounded-xl rounded-tr-xs border border-[#BFE8D6] bg-[#ECFDF5] px-3.5 py-2.5 text-[13px] leading-relaxed text-[#1C1917] shadow-2xs">
+                    <WhatsAppFormattedText
+                      text={whatsappMessage || "Pesan WhatsApp masih kosong."}
+                    />
+                    <div className="mt-1.5 flex items-center justify-end gap-1 text-[11px] text-[#047857]">
+                      <span>Sekarang</span>
+                      <CheckCheck className="h-3.5 w-3.5" />
+                    </div>
+                  </div>
+                </div>
+              )}
             </motion.div>
           )}
         </AnimatePresence>
@@ -742,6 +892,24 @@ function ExecutionResultRows({
           </span>
         </div>
       )}
+    </div>
+  );
+}
+
+function WhatsAppFormattedText({ text }: { text: string }) {
+  const segments = text.split(/(\*[^*\n]+\*)/g);
+  return (
+    <div className="whitespace-pre-wrap">
+      {segments.map((seg, i) => {
+        if (seg.startsWith("*") && seg.endsWith("*") && seg.length > 2) {
+          return (
+            <strong key={i} className="font-semibold text-[#1C1917]">
+              {seg.slice(1, -1)}
+            </strong>
+          );
+        }
+        return <span key={i}>{seg}</span>;
+      })}
     </div>
   );
 }
