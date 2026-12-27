@@ -19,15 +19,17 @@ type Handler struct {
 	Orchestrator *agent.Orchestrator
 	Midtrans     *services.MidtransService
 	Telegram     *services.TelegramService
+	WhatsApp     *services.WhatsAppService
 }
 
-func New(cfg *config.Config, db *pgxpool.Pool, orch *agent.Orchestrator, midtrans *services.MidtransService, telegram *services.TelegramService) *Handler {
+func New(cfg *config.Config, db *pgxpool.Pool, orch *agent.Orchestrator, midtrans *services.MidtransService, telegram *services.TelegramService, whatsapp *services.WhatsAppService) *Handler {
 	return &Handler{
 		Cfg:          cfg,
 		DB:           db,
 		Orchestrator: orch,
 		Midtrans:     midtrans,
 		Telegram:     telegram,
+		WhatsApp:     whatsapp,
 	}
 }
 
