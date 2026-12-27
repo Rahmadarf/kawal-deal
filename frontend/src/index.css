@@ -26,6 +26,19 @@
   --danger: #b91c1c;
   --danger-soft: #fef2f2;
   --danger-border: #f6cfcf;
+
+  /* Typography */
+  --font-display: "Bricolage Grotesque", "Plus Jakarta Sans", system-ui, sans-serif;
+  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Consolas, monospace;
+
+  /* Motion tokens (transitions.dev scale) */
+  --duration-stagger: 40ms;
+  --duration-quick: 150ms;
+  --duration-fast: 250ms;
+  --duration-slow: 400ms;
+  --ease-smooth-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-bounce: cubic-bezier(0.34, 1.36, 0.64, 1);
 }
 
 @layer base {
@@ -33,10 +46,16 @@
   body {
     background-color: var(--bg-canvas);
     color: var(--text-primary);
-    font-family: "Geist", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+    font-family: var(--font-sans);
     font-size: 14px;
     line-height: 1.5;
     font-variant-numeric: tabular-nums;
+  }
+
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-display);
   }
 
   ::selection {
@@ -54,8 +73,12 @@
   }
 }
 
+.font-display {
+  font-family: var(--font-display);
+}
+
 .font-mono-code {
-  font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-family: var(--font-mono);
 }
 
 .tabular-nums {
@@ -67,7 +90,8 @@
   background-color: #ffffff;
   color: var(--text-primary);
   border-radius: 8px;
-  transition: border-color 150ms ease, box-shadow 150ms ease;
+  transition: border-color var(--duration-quick) var(--ease-smooth-out),
+    box-shadow var(--duration-quick) var(--ease-smooth-out);
 }
 
 .kd-input:focus {
@@ -83,4 +107,53 @@
 
 .kd-form-shadow {
   box-shadow: 0 8px 24px rgba(29, 78, 216, 0.06);
+}
+
+.kd-card-hover {
+  transition: border-color var(--duration-fast) var(--ease-smooth-out),
+    box-shadow var(--duration-fast) var(--ease-smooth-out),
+    transform var(--duration-fast) var(--ease-smooth-out);
+}
+
+.kd-card-hover:hover {
+  border-color: #dad5cf;
+  box-shadow: 0 4px 16px rgba(28, 25, 23, 0.05);
+}
+
+/* AI Thinking Shimmer (pure CSS with reduced-motion guard) */
+@keyframes kd-shimmer-sweep {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+.kd-shimmer-text {
+  background: linear-gradient(
+    90deg,
+    #6b645e 0%,
+    #6b645e 38%,
+    #1d4ed8 50%,
+    #6b645e 62%,
+    #6b645e 100%
+  );
+  background-size: 220% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: kd-shimmer-sweep 2.1s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kd-shimmer-text {
+    animation: none;
+    background: none;
+    color: #1d4ed8;
+  }
+  .kd-card-hover,
+  .kd-input {
+    transition: none;
+  }
 }
