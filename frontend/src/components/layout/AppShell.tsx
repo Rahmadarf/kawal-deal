@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { motion } from "framer-motion";
 import {
   Briefcase,
+  CalendarClock,
   LayoutGrid,
   ReceiptText,
   Search,
@@ -15,6 +16,7 @@ export type NavPage =
   | "command-center"
   | "projects"
   | "invoices"
+  | "schedules"
   | "rate-cards"
   | "notifications";
 
@@ -45,6 +47,12 @@ const NAV_ITEMS: NavItem[] = [
     icon: ReceiptText,
   },
   {
+    id: "schedules",
+    label: "Jadwal Tagihan",
+    shortLabel: "Jadwal",
+    icon: CalendarClock,
+  },
+  {
     id: "rate-cards",
     label: "Rate Card & Klien",
     shortLabel: "Klien",
@@ -62,6 +70,7 @@ const PAGE_TITLES: Record<NavPage, string> = {
   "command-center": "Command Center",
   projects: "Proyek & Termin",
   invoices: "Invoice & Pembayaran",
+  schedules: "Jadwal Tagihan",
   "rate-cards": "Rate Card & Klien",
   notifications: "Log Notifikasi",
 };
@@ -300,7 +309,7 @@ export function AppShell({
       {/* Mobile Fixed Bottom Tab Bar (< md) */}
       <nav
         aria-label="Navigasi bawah"
-        className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-[#ECE8E4] bg-white/95 px-1 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-1.5 shadow-[0_-4px_16px_rgba(28,25,23,0.06)] backdrop-blur-xs md:hidden"
+        className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-6 border-t border-[#ECE8E4] bg-white/95 px-1 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-1.5 shadow-[0_-4px_16px_rgba(28,25,23,0.06)] backdrop-blur-xs md:hidden"
       >
         {NAV_ITEMS.map((item) => {
           const Icon = item.icon;

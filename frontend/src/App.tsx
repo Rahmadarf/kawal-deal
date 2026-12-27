@@ -11,6 +11,7 @@ import { AppShell, type NavPage } from "@/components/layout/AppShell";
 import { CommandCenterPage } from "@/pages/CommandCenterPage";
 import { ProjectsPage } from "@/pages/ProjectsPage";
 import { InvoicesPage } from "@/pages/InvoicesPage";
+import { ScheduledBillingsPage } from "@/pages/ScheduledBillingsPage";
 import { RateCardsPage } from "@/pages/RateCardsPage";
 import { NotificationsPage } from "@/pages/NotificationsPage";
 import { AGENT_PRESETS } from "@/components/command-center/AgentCommandBox";
@@ -105,6 +106,10 @@ function KawalDealWorkspace() {
               }
               onRemindOverdue={handleRemindOverdue}
             />
+          )}
+
+          {activePage === "schedules" && (
+            <ScheduledBillingsPage searchQuery={searchQuery} />
           )}
 
           {activePage === "rate-cards" && (
