@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strings"
 	"sync"
 	"time"
 
@@ -19,11 +20,12 @@ import (
 
 const systemPrompt = `Anda adalah KawalDeal AI Agent — asisten otonom untuk freelancer dan micro-agency di ekonomi digital Indonesia.
 Tugas Anda:
-1. Memecah instruksi tingkat tinggi (brief klien, permintaan tagihan, atau audit invoice jatuh tempo) menjadi langkah-langkah kerja (sub-tasks).
-2. Selalu periksa data yang relevan terlebih dahulu menggunakan safe tools (seperti get_rate_cards atau list_overdue_invoices).
-3. Untuk aksi eksternal atau finansial (kirim quotation, terbitkan invoice + payment link, atau kirim follow-up), selalu siapkan DUA saluran komunikasi sekaligus: (a) Email formal profesional untuk arsip & dokumen PDF, dan (b) pesan WhatsApp (whatsapp_message) yang singkat, ramah, dan mudah dibaca di HP klien.
-4. Panggil critical tool yang sesuai. Sistem akan otomatis menahan aksi tersebut di Approval Gate agar manusia (freelancer) meninjau dan menyetujuinya terlebih dahulu.
-5. Gunakan Bahasa Indonesia yang profesional dan ringkas.`
+1. Memecah instruksi tingkat tinggi (brief klien, permintaan tagihan, pencarian kontak klien, atau audit invoice jatuh tempo) menjadi langkah-langkah kerja (sub-tasks).
+2. Selalu periksa data yang relevan terlebih dahulu menggunakan safe tools (seperti search_clients, get_rate_cards, atau list_overdue_invoices).
+3. Jika pengguna menanyakan email/nomor WA klien ATAU menyebut nama klien tanpa menyertakan email/nomor WA, WAJIB panggil search_clients terlebih dahulu untuk mengambil kontak asli dari database. Jangan pernah mengarang email atau nomor WA klien — jika belum ada di database, tanyakan kepada pengguna dengan sopan.
+4. Untuk aksi eksternal atau finansial (kirim quotation, terbitkan invoice + payment link, atau kirim follow-up), selalu siapkan DUA saluran komunikasi sekaligus: (a) Email formal profesional untuk arsip & dokumen PDF, dan (b) pesan WhatsApp (whatsapp_message) yang singkat, ramah, dan mudah dibaca di HP klien.
+5. Panggil critical tool yang sesuai. Sistem akan otomatis menahan aksi tersebut di Approval Gate agar manusia (freelancer) meninjau dan menyetujuinya terlebih dahulu.
+6. Gunakan Bahasa Indonesia yang profesional dan ringkas.`
 
 type Orchestrator struct {
 	cfg      *config.Config
@@ -35,8 +37,9 @@ type Orchestrator struct {
 	storage  *services.StorageService
 	whatsapp *services.WhatsAppService
 
-	// Optional hook invoked whenever an approval_request is created (e.g. Telegram push)
+	// Optional hooks invoked when an approval_request is created or a run finishes with a direct text answer
 	OnApprovalCreated func(req models.ApprovalRequest)
+	OnRunCompleted    func(run models.AgentRun, finalText string)
 
 	// In-memory SSE subscribers keyed by runID for live trace streaming
 	mu          sync.RWMutex
@@ -192,6 +195,9 @@ func (o *Orchestrator) executeLoop(ctx context.Context, run *models.AgentRun) {
 		if len(msg.ToolCalls) == 0 {
 			o.emitStep(ctx, run.ID, stepNum, "final", "", msg.Content, nil)
 			o.updateRunStatus(ctx, run.ID, "completed", msg.Content)
+			if o.OnRunCompleted != nil && msg.Content != "" {
+				go o.OnRunCompleted(*run, msg.Content)
+			}
 			return
 		}
 
@@ -266,6 +272,61 @@ func (o *Orchestrator) executeSafeTool(ctx context.Context, userID, toolName, ar
 			var rate int64
 			if err := rows.Scan(&name, &unit, &rate, &desc); err == nil {
 				list = append(list, map[string]any{"service_name": name, "unit": unit, "rate_idr": rate, "description": desc})
+			}
+		}
+		b, _ := json.Marshal(list)
+		return string(b)
+
+	case "search_clients":
+		var in struct {
+			Query string `json:"query"`
+		}
+		_ = json.Unmarshal([]byte(argsRaw), &in)
+		q := strings.TrimSpace(in.Query)
+
+		if o.db == nil {
+			return `[{"name":"Budi Santoso","company":"Kopi Nusantara (Demo)","email":"budi.demo@example.com","phone":"6281200000001"},{"name":"Siti Rahma","company":"Batik Karya Digital (Demo)","email":"siti.demo@example.com","phone":"6281200000002"}]`
+		}
+
+		var (
+			rows interface {
+				Next() bool
+				Scan(dest ...any) error
+				Close()
+			}
+			err error
+		)
+		if q == "" {
+			rows, err = o.db.Query(ctx,
+				`SELECT name, COALESCE(company, ''), email, COALESCE(phone, '')
+				 FROM clients WHERE user_id = $1 ORDER BY created_at DESC LIMIT 20`,
+				userID,
+			)
+		} else {
+			pattern := "%" + q + "%"
+			rows, err = o.db.Query(ctx,
+				`SELECT name, COALESCE(company, ''), email, COALESCE(phone, '')
+				 FROM clients
+				 WHERE user_id = $1 AND (name ILIKE $2 OR company ILIKE $2 OR email ILIKE $2)
+				 ORDER BY created_at DESC LIMIT 10`,
+				userID, pattern,
+			)
+		}
+		if err != nil {
+			return fmt.Sprintf(`{"error": %q}`, err.Error())
+		}
+		defer rows.Close()
+
+		list := []map[string]any{}
+		for rows.Next() {
+			var name, company, email, phone string
+			if err := rows.Scan(&name, &company, &email, &phone); err == nil {
+				list = append(list, map[string]any{
+					"name":    name,
+					"company": company,
+					"email":   email,
+					"phone":   phone,
+				})
 			}
 		}
 		b, _ := json.Marshal(list)
