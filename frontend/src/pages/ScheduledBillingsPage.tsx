@@ -6,13 +6,18 @@ import {
   Ban,
   CalendarClock,
   CheckCheck,
+  CopyPlus,
   MessageSquare,
   Plus,
   RotateCcw,
   ShieldCheck,
   Trash2,
 } from "lucide-react";
-import { api, type ScheduledBilling } from "@/lib/api";
+import {
+  api,
+  type CreateScheduledBillingInput,
+  type ScheduledBilling,
+} from "@/lib/api";
 import {
   cn,
   formatDateID,
@@ -32,10 +37,38 @@ import {
 
 type ScheduleFilter = "all" | "scheduled" | "sent" | "paid" | "cancelled";
 
+interface ScheduleDraftRow {
+  rowId: string;
+  clientName: string;
+  clientEmail: string;
+  clientPhone: string;
+  orderItem: string;
+  quantity: number;
+  unitPriceIDR: number;
+  billingDate: string;
+  dueDate: string;
+  notes: string;
+}
+
 function todayISO(offsetDays = 0): string {
   const d = new Date();
   d.setDate(d.getDate() + offsetDays);
   return d.toISOString().slice(0, 10);
+}
+
+function createEmptyDraft(): ScheduleDraftRow {
+  return {
+    rowId: `draft-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    clientName: "",
+    clientEmail: "",
+    clientPhone: "",
+    orderItem: "",
+    quantity: 1,
+    unitPriceIDR: 0,
+    billingDate: todayISO(1),
+    dueDate: todayISO(8),
+    notes: "",
+  };
 }
 
 export function ScheduledBillingsPage({
@@ -47,21 +80,22 @@ export function ScheduledBillingsPage({
   const [filter, setFilter] = useState<ScheduleFilter>("all");
   const [showForm, setShowForm] = useState(true);
 
-  // Form states
-  const [clientName, setClientName] = useState("");
-  const [clientEmail, setClientEmail] = useState("");
-  const [clientPhone, setClientPhone] = useState("");
-  const [orderItem, setOrderItem] = useState("");
-  const [quantity, setQuantity] = useState(1);
-  const [unitPriceIDR, setUnitPriceIDR] = useState(0);
-  const [billingDate, setBillingDate] = useState(() => todayISO(1));
-  const [dueDate, setDueDate] = useState(() => todayISO(8));
+  // Multi-row batch draft state
+  const [drafts, setDrafts] = useState<ScheduleDraftRow[]>(() => [
+    createEmptyDraft(),
+  ]);
   const [autoWaOnPaid, setAutoWaOnPaid] = useState(true);
   const [preApproved, setPreApproved] = useState(true);
-  const [notes, setNotes] = useState("");
   const [formError, setFormError] = useState<string | null>(null);
 
-  const totalIDR = Math.max(0, quantity) * Math.max(0, unitPriceIDR);
+  const batchTotalIDR = useMemo(
+    () =>
+      drafts.reduce(
+        (sum, r) => sum + Math.max(0, r.quantity) * Math.max(0, r.unitPriceIDR),
+        0
+      ),
+    [drafts]
+  );
 
   const { data: scheduleResult, isLoading } = useQuery({
     queryKey: ["scheduled-billings"],
@@ -99,20 +133,68 @@ export function ScheduledBillingsPage({
     return Array.from(map.values());
   }, [invoices]);
 
-  const createMutation = useMutation({
-    mutationFn: api.createScheduledBilling,
-    onSuccess: (res) => {
+  const updateRow = (
+    rowId: string,
+    patch: Partial<Omit<ScheduleDraftRow, "rowId">>
+  ) => {
+    setDrafts((prev) =>
+      prev.map((row) => (row.rowId === rowId ? { ...row, ...patch } : row))
+    );
+  };
+
+  const addEmptyRow = () => {
+    if (drafts.length >= 10) {
+      toast.warning("Maksimal 10 jadwal klien dalam sekali simpan.");
+      return;
+    }
+    setDrafts((prev) => [...prev, createEmptyDraft()]);
+  };
+
+  const duplicateRow = (source: ScheduleDraftRow) => {
+    if (drafts.length >= 10) {
+      toast.warning("Maksimal 10 jadwal klien dalam sekali simpan.");
+      return;
+    }
+    setDrafts((prev) => [
+      ...prev,
+      {
+        ...source,
+        rowId: `draft-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        clientName: "",
+        clientEmail: "",
+        clientPhone: "",
+      },
+    ]);
+  };
+
+  const removeRow = (rowId: string) => {
+    setDrafts((prev) =>
+      prev.length <= 1 ? prev : prev.filter((r) => r.rowId !== rowId)
+    );
+  };
+
+  const batchCreateMutation = useMutation({
+    mutationFn: async (inputs: CreateScheduledBillingInput[]) => {
+      const saved: ScheduledBilling[] = [];
+      for (const input of inputs) {
+        const res = await api.createScheduledBilling(input);
+        saved.push(res.item);
+      }
+      return saved;
+    },
+    onSuccess: (saved) => {
       queryClient.invalidateQueries({ queryKey: ["scheduled-billings"] });
-      toast.success("Jadwal tagihan disimpan & disetujui", {
-        description: `${res.item.client_name} — ${formatIDR(res.item.total_idr)} dijadwalkan ${formatDateID(res.item.billing_date)}.`,
-      });
-      setClientName("");
-      setClientEmail("");
-      setClientPhone("");
-      setOrderItem("");
-      setQuantity(1);
-      setUnitPriceIDR(0);
-      setNotes("");
+      toast.success(
+        saved.length === 1
+          ? "Jadwal tagihan disimpan & disetujui"
+          : `${saved.length} jadwal tagihan disimpan & disetujui sekaligus`,
+        {
+          description: `Total ${formatIDR(
+            saved.reduce((s, i) => s + i.total_idr, 0)
+          )} tercatat terpisah per klien.`,
+        }
+      );
+      setDrafts([createEmptyDraft()]);
       setFormError(null);
     },
     onError: (err) => {
@@ -151,51 +233,64 @@ export function ScheduledBillingsPage({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!clientName.trim()) {
-      setFormError("Nama klien wajib diisi.");
-      return;
-    }
-    if (!clientPhone.trim() && !clientEmail.trim()) {
-      setFormError("Isi minimal Nomor WhatsApp atau Email klien.");
-      return;
-    }
-    if (!orderItem.trim()) {
-      setFormError("Nama pesanan / layanan wajib diisi.");
-      return;
-    }
-    if (quantity <= 0 || unitPriceIDR <= 0) {
-      setFormError("Jumlah dan harga satuan harus lebih dari 0.");
-      return;
-    }
-    if (!billingDate || !dueDate) {
-      setFormError("Tanggal kirim tagihan dan jatuh tempo wajib diisi.");
-      return;
-    }
-    if (dueDate < billingDate) {
-      setFormError("Tanggal jatuh tempo tidak boleh sebelum tanggal kirim.");
-      return;
-    }
     if (!preApproved) {
       setFormError(
-        "Centang persetujuan Human-in-the-Loop agar jadwal boleh dikirim otomatis."
+        "Centang persetujuan Human-in-the-Loop agar seluruh jadwal boleh dikirim otomatis."
       );
       return;
     }
 
-    createMutation.mutate({
-      client_name: clientName.trim(),
-      client_email: clientEmail.trim(),
-      client_phone: clientPhone.trim(),
-      order_item: orderItem.trim(),
-      quantity,
-      unit_price_idr: unitPriceIDR,
-      total_idr: totalIDR,
-      billing_date: billingDate,
-      due_date: dueDate,
-      auto_wa_on_paid: autoWaOnPaid,
-      pre_approved: preApproved,
-      notes: notes.trim(),
-    });
+    const payloads: CreateScheduledBillingInput[] = [];
+    for (let i = 0; i < drafts.length; i++) {
+      const row = drafts[i];
+      const label = `Klien #${i + 1}`;
+      if (!row.clientName.trim()) {
+        setFormError(`${label}: Nama klien wajib diisi.`);
+        return;
+      }
+      if (!row.clientPhone.trim() && !row.clientEmail.trim()) {
+        setFormError(`${label}: Isi minimal Nomor WhatsApp atau Email klien.`);
+        return;
+      }
+      if (!row.orderItem.trim()) {
+        setFormError(`${label}: Nama pesanan / layanan wajib diisi.`);
+        return;
+      }
+      if (row.quantity <= 0 || row.unitPriceIDR <= 0) {
+        setFormError(`${label}: Jumlah dan nominal satuan harus lebih dari 0.`);
+        return;
+      }
+      if (!row.billingDate || !row.dueDate) {
+        setFormError(
+          `${label}: Tanggal kirim tagihan dan jatuh tempo wajib diisi.`
+        );
+        return;
+      }
+      if (row.dueDate < row.billingDate) {
+        setFormError(
+          `${label}: Tanggal jatuh tempo tidak boleh sebelum tanggal kirim.`
+        );
+        return;
+      }
+
+      payloads.push({
+        client_name: row.clientName.trim(),
+        client_email: row.clientEmail.trim(),
+        client_phone: row.clientPhone.trim(),
+        order_item: row.orderItem.trim(),
+        quantity: row.quantity,
+        unit_price_idr: row.unitPriceIDR,
+        total_idr: row.quantity * row.unitPriceIDR,
+        billing_date: row.billingDate,
+        due_date: row.dueDate,
+        auto_wa_on_paid: autoWaOnPaid,
+        pre_approved: preApproved,
+        notes: row.notes.trim(),
+      });
+    }
+
+    setFormError(null);
+    batchCreateMutation.mutate(payloads);
   };
 
   const kpi = useMemo(() => {
@@ -228,6 +323,10 @@ export function ScheduledBillingsPage({
     });
   }, [schedules, filter, q]);
 
+  const previewRow = drafts[0];
+  const previewTotal =
+    Math.max(0, previewRow.quantity) * Math.max(0, previewRow.unitPriceIDR);
+
   return (
     <div className="space-y-4">
       {/* Header */}
@@ -236,20 +335,14 @@ export function ScheduledBillingsPage({
           <h1 className="text-[26px] font-semibold leading-tight tracking-[-0.01em] text-[#1C1917]">
             Jadwal Tagihan
           </h1>
-          <StatusChip
-            tone={isLocalPreview ? "warning" : "success"}
-            bordered
-          >
+          <StatusChip tone={isLocalPreview ? "warning" : "success"} bordered>
             {isLocalPreview
               ? "Mode Pratinjau Lokal (menunggu endpoint backend)"
               : "Tersambung Backend"}
           </StatusChip>
         </div>
 
-        <Button
-          variant="primary"
-          onClick={() => setShowForm((prev) => !prev)}
-        >
+        <Button variant="primary" onClick={() => setShowForm((prev) => !prev)}>
           <Plus className="h-4 w-4" />
           {showForm ? "Tutup form" : "Tambah jadwal tagihan"}
         </Button>
@@ -294,7 +387,7 @@ export function ScheduledBillingsPage({
         </div>
       </section>
 
-      {/* Collapsible Create Schedule Form */}
+      {/* Collapsible Multi-Client Batch Form */}
       <AnimatePresence>
         {showForm && (
           <motion.form
@@ -308,191 +401,294 @@ export function ScheduledBillingsPage({
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
                 <h2 className="text-base font-semibold text-[#1C1917]">
-                  Jadwal tagihan otomatis baru
+                  Jadwal tagihan otomatis ({drafts.length} klien)
                 </h2>
                 <p className="mt-0.5 text-[13px] text-[#6B645E]">
-                  Isi data klien, pesanan, nominal, dan tanggal. AI akan
-                  mengirim tagihan otomatis tepat pada tanggalnya dan mengirim
-                  konfirmasi WA saat lunas.
+                  Kamu bisa menambahkan beberapa form klien sekaligus lalu
+                  simpan dalam sekali klik. Masing-masing tetap tercatat
+                  terpisah per klien.
                 </p>
               </div>
               <div className="text-right">
                 <div className="text-xs font-medium text-[#6B645E]">
-                  Total tagihan
+                  Total seluruh jadwal
                 </div>
                 <div className="font-display text-xl font-semibold text-[#1D4ED8] tabular-nums">
-                  <AnimatedIDR value={totalIDR} />
+                  <AnimatedIDR value={batchTotalIDR} />
                 </div>
               </div>
             </div>
 
-            {/* Quick-fill shortcuts */}
-            {(knownClients.length > 0 || rateCards.length > 0) && (
-              <div className="mt-4 flex flex-wrap items-center gap-2 rounded-lg bg-[#F5F3F0] px-3 py-2 text-xs">
-                {knownClients.length > 0 && (
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="font-medium text-[#6B645E]">
-                      Pilih klien:
-                    </span>
-                    {knownClients.slice(0, 4).map((c) => (
-                      <button
-                        key={c.name}
-                        type="button"
-                        onClick={() => {
-                          setClientName(c.name);
-                          setClientEmail(c.email);
-                          setClientPhone(c.phone);
-                        }}
-                        className="rounded-full border border-[#DAD5CF] bg-white px-2.5 py-0.5 font-medium text-[#1C1917] transition-colors hover:border-[#BFDBFE] hover:bg-[#EFF6FF] hover:text-[#1D4ED8]"
-                      >
-                        {c.name}
-                      </button>
-                    ))}
-                  </div>
-                )}
+            {/* Dynamic Draft Rows */}
+            <div className="mt-4 space-y-4">
+              <AnimatePresence initial={false}>
+                {drafts.map((row, idx) => {
+                  const rowSubtotal =
+                    Math.max(0, row.quantity) * Math.max(0, row.unitPriceIDR);
 
-                {rateCards.length > 0 && (
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="font-medium text-[#6B645E]">
-                      Isi dari rate card:
-                    </span>
-                    {rateCards.slice(0, 3).map((rc) => (
-                      <button
-                        key={rc.id}
-                        type="button"
-                        onClick={() => {
-                          setOrderItem(rc.service_name);
-                          setUnitPriceIDR(rc.rate_idr);
-                        }}
-                        className="rounded-full border border-[#BFDBFE] bg-[#EFF6FF] px-2.5 py-0.5 font-medium text-[#1D4ED8] transition-colors hover:bg-[#DBEAFE]"
-                      >
-                        {rc.service_name}
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-            )}
+                  return (
+                    <motion.div
+                      key={row.rowId}
+                      initial={{ opacity: 0, y: 8 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: -6 }}
+                      transition={{ duration: 0.18 }}
+                      className="rounded-xl border border-[#ECE8E4] bg-[#F5F3F0]/45 p-4"
+                    >
+                      {/* Row Header */}
+                      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <span className="inline-flex h-6 items-center rounded-full bg-[#EFF6FF] px-2.5 text-xs font-semibold text-[#1D4ED8]">
+                            Klien #{idx + 1}
+                          </span>
+                          <span className="font-display text-sm font-semibold text-[#1C1917] tabular-nums">
+                            {formatIDR(rowSubtotal)}
+                          </span>
+                        </div>
 
-            {/* Row 1: Client Info */}
-            <div className="mt-4 grid gap-3 sm:grid-cols-3">
-              <div>
-                <label className="mb-1 block text-[13px] font-medium text-[#6B645E]">
-                  Nama klien
-                </label>
-                <input
-                  type="text"
-                  value={clientName}
-                  onChange={(e) => setClientName(e.target.value)}
-                  placeholder="Andi Wijaya"
-                  className="kd-input h-9 w-full px-3 text-sm"
-                />
-              </div>
-              <div>
-                <label className="mb-1 block text-[13px] font-medium text-[#6B645E]">
-                  Email klien
-                </label>
-                <input
-                  type="email"
-                  value={clientEmail}
-                  onChange={(e) => setClientEmail(e.target.value)}
-                  placeholder="andi@kopisenja.demo"
-                  className="kd-input h-9 w-full px-3 text-sm"
-                />
-              </div>
-              <div>
-                <label className="mb-1 block text-[13px] font-medium text-[#6B645E]">
-                  Nomor WhatsApp
-                </label>
-                <input
-                  type="text"
-                  value={clientPhone}
-                  onChange={(e) => setClientPhone(e.target.value)}
-                  placeholder="6281200000003"
-                  className="kd-input h-9 w-full px-3 text-sm"
-                />
-              </div>
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => duplicateRow(row)}
+                            title="Duplikasi pesanan & tanggal untuk klien lain"
+                            className="inline-flex items-center gap-1 rounded-md border border-[#DAD5CF] bg-white px-2 py-1 text-xs font-medium text-[#1C1917] transition-colors hover:bg-[#EFF6FF] hover:text-[#1D4ED8]"
+                          >
+                            <CopyPlus className="h-3.5 w-3.5" />
+                            Duplikasi pesanan
+                          </button>
+
+                          {drafts.length > 1 && (
+                            <button
+                              type="button"
+                              onClick={() => removeRow(row.rowId)}
+                              title={`Hapus Klien #${idx + 1}`}
+                              className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-[#DAD5CF] bg-white text-[#6B645E] transition-colors hover:border-[#F6CFCF] hover:bg-[#FEF2F2] hover:text-[#B91C1C]"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Quick-fill shortcuts per row */}
+                      {(knownClients.length > 0 || rateCards.length > 0) && (
+                        <div className="mb-3 flex flex-wrap items-center gap-2 rounded-lg bg-white px-3 py-2 text-xs ring-1 ring-[#ECE8E4]">
+                          {knownClients.length > 0 && (
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="font-medium text-[#6B645E]">
+                                Klien:
+                              </span>
+                              {knownClients.slice(0, 4).map((c) => (
+                                <button
+                                  key={`${row.rowId}-${c.name}`}
+                                  type="button"
+                                  onClick={() =>
+                                    updateRow(row.rowId, {
+                                      clientName: c.name,
+                                      clientEmail: c.email,
+                                      clientPhone: c.phone,
+                                    })
+                                  }
+                                  className="rounded-full border border-[#DAD5CF] bg-[#F5F3F0] px-2 py-0.5 font-medium text-[#1C1917] transition-colors hover:border-[#BFDBFE] hover:bg-[#EFF6FF] hover:text-[#1D4ED8]"
+                                >
+                                  {c.name}
+                                </button>
+                              ))}
+                            </div>
+                          )}
+
+                          {rateCards.length > 0 && (
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="font-medium text-[#6B645E]">
+                                Rate card:
+                              </span>
+                              {rateCards.slice(0, 3).map((rc) => (
+                                <button
+                                  key={`${row.rowId}-${rc.id}`}
+                                  type="button"
+                                  onClick={() =>
+                                    updateRow(row.rowId, {
+                                      orderItem: rc.service_name,
+                                      unitPriceIDR: rc.rate_idr,
+                                    })
+                                  }
+                                  className="rounded-full border border-[#BFDBFE] bg-[#EFF6FF] px-2 py-0.5 font-medium text-[#1D4ED8] transition-colors hover:bg-[#DBEAFE]"
+                                >
+                                  {rc.service_name}
+                                </button>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      )}
+
+                      {/* Client Fields */}
+                      <div className="grid gap-3 sm:grid-cols-3">
+                        <div>
+                          <label className="mb-1 block text-[13px] font-medium text-[#6B645E]">
+                            Nama klien
+                          </label>
+                          <input
+                            type="text"
+                            value={row.clientName}
+                            onChange={(e) =>
+                              updateRow(row.rowId, {
+                                clientName: e.target.value,
+                              })
+                            }
+                            placeholder="Andi Wijaya"
+                            className="kd-input h-9 w-full px-3 text-sm"
+                          />
+                        </div>
+                        <div>
+                          <label className="mb-1 block text-[13px] font-medium text-[#6B645E]">
+                            Email klien
+                          </label>
+                          <input
+                            type="email"
+                            value={row.clientEmail}
+                            onChange={(e) =>
+                              updateRow(row.rowId, {
+                                clientEmail: e.target.value,
+                              })
+                            }
+                            placeholder="andi@kopisenja.demo"
+                            className="kd-input h-9 w-full px-3 text-sm"
+                          />
+                        </div>
+                        <div>
+                          <label className="mb-1 block text-[13px] font-medium text-[#6B645E]">
+                            Nomor WhatsApp
+                          </label>
+                          <input
+                            type="text"
+                            value={row.clientPhone}
+                            onChange={(e) =>
+                              updateRow(row.rowId, {
+                                clientPhone: e.target.value,
+                              })
+                            }
+                            placeholder="6281200000003"
+                            className="kd-input h-9 w-full px-3 text-sm"
+                          />
+                        </div>
+                      </div>
+
+                      {/* Order + Qty + Unit Price */}
+                      <div className="mt-3 grid gap-3 sm:grid-cols-12">
+                        <div className="sm:col-span-6">
+                          <label className="mb-1 block text-[13px] font-medium text-[#6B645E]">
+                            Pesanan / Layanan
+                          </label>
+                          <input
+                            type="text"
+                            value={row.orderItem}
+                            onChange={(e) =>
+                              updateRow(row.rowId, {
+                                orderItem: e.target.value,
+                              })
+                            }
+                            placeholder="Contoh: Maintenance Website & Integrasi Payment"
+                            className="kd-input h-9 w-full px-3 text-sm"
+                          />
+                        </div>
+                        <div className="sm:col-span-2">
+                          <label className="mb-1 block text-[13px] font-medium text-[#6B645E]">
+                            Jumlah
+                          </label>
+                          <input
+                            type="number"
+                            min={1}
+                            value={row.quantity}
+                            onChange={(e) =>
+                              updateRow(row.rowId, {
+                                quantity: Math.max(
+                                  1,
+                                  parseInt(e.target.value, 10) || 1
+                                ),
+                              })
+                            }
+                            className="kd-input h-9 w-full px-3 text-sm font-semibold tabular-nums"
+                          />
+                        </div>
+                        <div className="sm:col-span-4">
+                          <label className="mb-1 block text-[13px] font-medium text-[#6B645E]">
+                            Nominal satuan (otomatis titik)
+                          </label>
+                          <CurrencyInput
+                            value={row.unitPriceIDR}
+                            onChange={(val) =>
+                              updateRow(row.rowId, { unitPriceIDR: val })
+                            }
+                            placeholder="1.500.000"
+                            ariaLabel={`Nominal satuan Klien ${idx + 1}`}
+                            align="right"
+                            className="h-9"
+                          />
+                        </div>
+                      </div>
+
+                      {/* Dates & Notes */}
+                      <div className="mt-3 grid gap-3 sm:grid-cols-3">
+                        <div>
+                          <label className="mb-1 block text-[13px] font-medium text-[#6B645E]">
+                            Tanggal kirim tagihan
+                          </label>
+                          <input
+                            type="date"
+                            value={row.billingDate}
+                            onChange={(e) =>
+                              updateRow(row.rowId, {
+                                billingDate: e.target.value,
+                              })
+                            }
+                            className="kd-input h-9 w-full px-3 text-sm"
+                          />
+                        </div>
+                        <div>
+                          <label className="mb-1 block text-[13px] font-medium text-[#6B645E]">
+                            Tanggal jatuh tempo
+                          </label>
+                          <input
+                            type="date"
+                            value={row.dueDate}
+                            onChange={(e) =>
+                              updateRow(row.rowId, { dueDate: e.target.value })
+                            }
+                            className="kd-input h-9 w-full px-3 text-sm"
+                          />
+                        </div>
+                        <div>
+                          <label className="mb-1 block text-[13px] font-medium text-[#6B645E]">
+                            Catatan tambahan (opsional)
+                          </label>
+                          <input
+                            type="text"
+                            value={row.notes}
+                            onChange={(e) =>
+                              updateRow(row.rowId, { notes: e.target.value })
+                            }
+                            placeholder="Mis. Termin bulan Januari"
+                            className="kd-input h-9 w-full px-3 text-sm"
+                          />
+                        </div>
+                      </div>
+                    </motion.div>
+                  );
+                })}
+              </AnimatePresence>
             </div>
 
-            {/* Row 2: Order, Qty, Unit Price */}
-            <div className="mt-3 grid gap-3 sm:grid-cols-12">
-              <div className="sm:col-span-6">
-                <label className="mb-1 block text-[13px] font-medium text-[#6B645E]">
-                  Pesanan / Layanan
-                </label>
-                <input
-                  type="text"
-                  value={orderItem}
-                  onChange={(e) => setOrderItem(e.target.value)}
-                  placeholder="Contoh: Maintenance Website & Integrasi Payment"
-                  className="kd-input h-9 w-full px-3 text-sm"
-                />
-              </div>
-              <div className="sm:col-span-2">
-                <label className="mb-1 block text-[13px] font-medium text-[#6B645E]">
-                  Jumlah
-                </label>
-                <input
-                  type="number"
-                  min={1}
-                  value={quantity}
-                  onChange={(e) =>
-                    setQuantity(Math.max(1, parseInt(e.target.value, 10) || 1))
-                  }
-                  className="kd-input h-9 w-full px-3 text-sm font-semibold tabular-nums"
-                />
-              </div>
-              <div className="sm:col-span-4">
-                <label className="mb-1 block text-[13px] font-medium text-[#6B645E]">
-                  Nominal satuan (otomatis titik)
-                </label>
-                <CurrencyInput
-                  value={unitPriceIDR}
-                  onChange={setUnitPriceIDR}
-                  placeholder="1.500.000"
-                  ariaLabel="Nominal satuan"
-                  align="right"
-                  className="h-9"
-                />
-              </div>
-            </div>
-
-            {/* Row 3: Dates & Notes */}
-            <div className="mt-3 grid gap-3 sm:grid-cols-3">
-              <div>
-                <label className="mb-1 block text-[13px] font-medium text-[#6B645E]">
-                  Tanggal kirim tagihan
-                </label>
-                <input
-                  type="date"
-                  value={billingDate}
-                  onChange={(e) => setBillingDate(e.target.value)}
-                  className="kd-input h-9 w-full px-3 text-sm"
-                />
-              </div>
-              <div>
-                <label className="mb-1 block text-[13px] font-medium text-[#6B645E]">
-                  Tanggal jatuh tempo
-                </label>
-                <input
-                  type="date"
-                  value={dueDate}
-                  onChange={(e) => setDueDate(e.target.value)}
-                  className="kd-input h-9 w-full px-3 text-sm"
-                />
-              </div>
-              <div>
-                <label className="mb-1 block text-[13px] font-medium text-[#6B645E]">
-                  Catatan tambahan (opsional)
-                </label>
-                <input
-                  type="text"
-                  value={notes}
-                  onChange={(e) => setNotes(e.target.value)}
-                  placeholder="Mis. Termin bulan Januari"
-                  className="kd-input h-9 w-full px-3 text-sm"
-                />
-              </div>
+            {/* Add Another Client Form Button */}
+            <div className="mt-3">
+              <button
+                type="button"
+                onClick={addEmptyRow}
+                className="flex w-full items-center justify-center gap-2 rounded-xl border border-dashed border-[#BFDBFE] bg-[#EFF6FF]/50 py-2.5 text-[13px] font-semibold text-[#1D4ED8] transition-colors hover:bg-[#EFF6FF]"
+              >
+                <Plus className="h-4 w-4" />
+                Tambah form klien lagi ({drafts.length}/10)
+              </button>
             </div>
 
             {/* Automation Toggles */}
@@ -527,8 +723,8 @@ export function ScheduledBillingsPage({
                     Persetujuan Human-in-the-Loop (Pre-Approval):
                   </strong>{" "}
                   <span className="text-[#6B645E]">
-                    Saya menyetujui jadwal ini untuk diterbitkan dan dikirimkan
-                    secara otomatis pada tanggal kirim yang ditentukan.
+                    Saya menyetujui seluruh {drafts.length} jadwal di atas untuk
+                    diterbitkan dan dikirimkan otomatis sesuai tanggal masing-masing.
                   </span>
                 </span>
               </label>
@@ -537,17 +733,18 @@ export function ScheduledBillingsPage({
             {/* Live Preview of Automated WA Messages */}
             <details className="mt-3 rounded-lg border border-[#ECE8E4] px-3.5 py-2.5">
               <summary className="cursor-pointer text-xs font-semibold text-[#1D4ED8]">
-                Lihat pratinjau pesan WhatsApp otomatis (Tagihan &amp; Konfirmasi
-                Lunas)
+                Lihat pratinjau pesan WhatsApp otomatis (contoh Klien #1)
               </summary>
               <div className="mt-3 grid gap-3 md:grid-cols-2">
                 <div className="rounded-lg border border-[#BFE8D6] bg-[#ECFDF5]/60 p-3 text-xs leading-relaxed text-[#1C1917]">
                   <div className="mb-1.5 flex items-center justify-between font-semibold text-[#047857]">
-                    <span>1. Dikirim pada {formatDateID(billingDate)}</span>
+                    <span>
+                      1. Dikirim pada {formatDateID(previewRow.billingDate)}
+                    </span>
                     <MessageSquare className="h-3.5 w-3.5" />
                   </div>
                   <div className="whitespace-pre-wrap">
-                    {`*KAWALDEAL STUDIO — INVOICE OTOMATIS*\n\nYth. ${clientName || "[Nama Klien]"},\nBerikut rincian tagihan Anda:\n• Pesanan: ${orderItem || "[Pesanan]"} (×${quantity})\n• Total: ${formatIDR(totalIDR)}\n• Jatuh Tempo: ${formatDateID(dueDate)}\n\nTautan pembayaran Midtrans & PDF Invoice terlampir. Terima kasih.`}
+                    {`*KAWALDEAL STUDIO — INVOICE OTOMATIS*\n\nYth. ${previewRow.clientName || "[Nama Klien]"},\nBerikut rincian tagihan Anda:\n• Pesanan: ${previewRow.orderItem || "[Pesanan]"} (×${previewRow.quantity})\n• Total: ${formatIDR(previewTotal)}\n• Jatuh Tempo: ${formatDateID(previewRow.dueDate)}\n\nTautan pembayaran Midtrans & PDF Invoice terlampir. Terima kasih.`}
                   </div>
                 </div>
 
@@ -557,7 +754,7 @@ export function ScheduledBillingsPage({
                     <CheckCheck className="h-3.5 w-3.5" />
                   </div>
                   <div className="whitespace-pre-wrap">
-                    {`*KAWALDEAL STUDIO — PEMBAYARAN TERKONFIRMASI*\n\nYth. ${clientName || "[Nama Klien]"},\nPembayaran Anda untuk ${orderItem || "[Pesanan]"} sebesar ${formatIDR(totalIDR)} telah kami terima dan berstatus LUNAS.\n\nTerima kasih atas kerja samanya.`}
+                    {`*KAWALDEAL STUDIO — PEMBAYARAN TERKONFIRMASI*\n\nYth. ${previewRow.clientName || "[Nama Klien]"},\nPembayaran Anda untuk ${previewRow.orderItem || "[Pesanan]"} sebesar ${formatIDR(previewTotal)} telah kami terima dan berstatus LUNAS.\n\nTerima kasih atas kerja samanya.`}
                   </div>
                 </div>
               </div>
@@ -572,18 +769,20 @@ export function ScheduledBillingsPage({
             <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-[#ECE8E4] pt-4">
               <span className="inline-flex items-center gap-1.5 text-xs text-[#6B645E]">
                 <ShieldCheck className="h-4 w-4 text-[#1D4ED8]" />
-                Tercatat terpisah per klien di Proyek, Invoice &amp; Log
+                Setiap klien tercatat terpisah di Proyek, Invoice &amp; Log
                 Notifikasi.
               </span>
               <Button
                 type="submit"
                 variant="primary"
-                disabled={createMutation.isPending}
+                disabled={batchCreateMutation.isPending}
               >
                 <CalendarClock className="h-4 w-4" />
-                {createMutation.isPending
+                {batchCreateMutation.isPending
                   ? "Menyimpan..."
-                  : "Simpan & Setujui Jadwal"}
+                  : drafts.length === 1
+                  ? "Simpan & Setujui Jadwal"
+                  : `Simpan & Setujui Semua (${drafts.length} Jadwal)`}
               </Button>
             </div>
           </motion.form>
@@ -627,7 +826,7 @@ export function ScheduledBillingsPage({
       ) : filtered.length === 0 ? (
         <EmptyState
           title="Belum ada jadwal tagihan"
-          description="Tambahkan jadwal klien di form atas. AI akan mengirim invoice sesuai tanggal tagihan dan mengonfirmasi otomatis via WA setelah dibayar."
+          description="Tambahkan 1 atau beberapa jadwal klien sekaligus di form atas. AI akan mengirim invoice sesuai tanggal tagihan dan mengonfirmasi otomatis via WA setelah dibayar."
           action={
             !showForm ? (
               <Button
