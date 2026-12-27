@@ -120,16 +120,15 @@ export function NotificationsPage() {
         />
       ) : (
         <div className="grid items-start gap-4 lg:grid-cols-12">
-          {/* Left Table */}
-          <div className="overflow-x-auto rounded-xl border border-[#ECE8E4] bg-white lg:col-span-7">
-            <table className="w-full min-w-[540px] border-collapse text-left text-[13px]">
+          {/* Left Table (no horizontal scroll — responsive columns fit cleanly) */}
+          <div className="overflow-hidden rounded-xl border border-[#ECE8E4] bg-white lg:col-span-7">
+            <table className="w-full table-fixed border-collapse text-left text-[13px]">
               <thead>
                 <tr className="border-b border-[#ECE8E4] bg-[#F5F3F0] text-xs font-semibold text-[#6B645E]">
-                  <th className="px-3.5 py-2.5">Waktu (WIB)</th>
-                  <th className="px-3.5 py-2.5">Kanal</th>
-                  <th className="px-3.5 py-2.5">Penerima</th>
-                  <th className="px-3.5 py-2.5">Pesan</th>
-                  <th className="px-3.5 py-2.5">Status</th>
+                  <th className="w-[24%] px-3 py-2.5">Waktu &amp; Kanal</th>
+                  <th className="w-[28%] px-3 py-2.5">Penerima</th>
+                  <th className="w-[32%] px-3 py-2.5">Pesan</th>
+                  <th className="w-[16%] px-3 py-2.5 text-right">Status</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#ECE8E4]">
@@ -146,33 +145,38 @@ export function NotificationsPage() {
                         isSelected ? "bg-[#EFF6FF]" : "hover:bg-[#F5F3F0]/60"
                       )}
                     >
-                      <td className="whitespace-nowrap px-3.5 py-3 text-xs text-[#6B645E] tabular-nums">
-                        {formatDateTimeWIB(item.created_at)}
-                      </td>
-                      <td className="px-3.5 py-3">
-                        <span className="inline-flex items-center gap-1.5 font-medium text-[#1C1917]">
+                      <td className="px-3 py-3 align-top">
+                        <div className="inline-flex items-center gap-1 font-semibold text-[#1C1917]">
                           {isEmail ? (
-                            <Mail className="h-3.5 w-3.5 text-[#6B645E]" />
+                            <Mail className="h-3.5 w-3.5 shrink-0 text-[#1D4ED8]" />
                           ) : (
-                            <MessageSquare className="h-3.5 w-3.5 text-[#6B645E]" />
+                            <MessageSquare className="h-3.5 w-3.5 shrink-0 text-[#047857]" />
                           )}
-                          {isEmail ? "Email" : "WhatsApp"}
-                        </span>
+                          <span>{isEmail ? "Email" : "WA"}</span>
+                        </div>
+                        <div className="mt-0.5 truncate text-[11px] text-[#6B645E] tabular-nums">
+                          {formatDateTimeWIB(item.created_at)}
+                        </div>
                       </td>
-                      <td className="px-3.5 py-3">
-                        <div className="font-medium text-[#1C1917]">
+                      <td className="px-3 py-3 align-top">
+                        <div className="truncate font-medium text-[#1C1917]" title={item.recipient}>
                           {item.recipient}
                         </div>
                         {item.client_name && (
-                          <div className="text-xs text-[#6B645E]">
+                          <div className="truncate text-xs text-[#6B645E]">
                             {item.client_name}
                           </div>
                         )}
                       </td>
-                      <td className="max-w-[200px] truncate px-3.5 py-3 text-[#1C1917]">
-                        {item.subject || item.message_body}
+                      <td className="px-3 py-3 align-top">
+                        <div
+                          className="line-clamp-2 text-xs leading-snug text-[#1C1917]"
+                          title={item.subject || item.message_body}
+                        >
+                          {item.subject || item.message_body}
+                        </div>
                       </td>
-                      <td className="px-3.5 py-3">
+                      <td className="px-3 py-3 text-right align-top">
                         <StatusChip
                           tone={item.status === "sent" ? "success" : "danger"}
                         >
