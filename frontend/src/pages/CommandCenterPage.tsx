@@ -298,13 +298,8 @@ export function CommandCenterPage({
           />
         </div>
 
-        {/* Right Rail: Live Agent Trace + Command Box */}
+        {/* Right Rail: Command Box (top for immediate discovery) + Live Agent Trace */}
         <div className="space-y-4 lg:col-span-5">
-          <LiveAgentTraceCard
-            steps={steps}
-            isStreaming={isStreaming}
-            streamError={streamError}
-          />
           <AgentCommandBox
             triggerType={triggerType}
             prompt={prompt}
@@ -319,6 +314,11 @@ export function CommandCenterPage({
                   : "Gagal menjalankan agen."
                 : null
             }
+          />
+          <LiveAgentTraceCard
+            steps={steps}
+            isStreaming={isStreaming}
+            streamError={streamError}
           />
         </div>
       </section>
