@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { motion } from "framer-motion";
 import { Plus } from "lucide-react";
 import { api, type ProjectWithDetails } from "@/lib/api";
 import {
@@ -129,7 +130,7 @@ function ProjectCard({ project }: { project: ProjectWithDetails }) {
   const statusMeta = getProjectStatusMeta(project.status);
 
   return (
-    <article className="rounded-xl border border-[#ECE8E4] bg-white p-5 sm:p-6">
+    <article className="kd-card-hover rounded-xl border border-[#ECE8E4] bg-white p-5 sm:p-6">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <h2 className="text-base font-semibold text-[#1C1917]">
@@ -146,7 +147,7 @@ function ProjectCard({ project }: { project: ProjectWithDetails }) {
       <div className="mt-4 flex flex-wrap items-end justify-between gap-4">
         <div>
           <div className="text-xs font-medium text-[#6B645E]">Nilai proyek</div>
-          <div className="mt-0.5 text-[22px] font-semibold leading-tight text-[#1C1917] tabular-nums">
+          <div className="font-display mt-0.5 text-[22px] font-semibold leading-tight text-[#1C1917] tabular-nums">
             {formatIDR(project.total_amount)}
           </div>
         </div>
@@ -158,9 +159,11 @@ function ProjectCard({ project }: { project: ProjectWithDetails }) {
             </span>
           </div>
           <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-[#F5F3F0]">
-            <div
-              className="h-full rounded-full bg-[#047857] transition-all"
-              style={{ width: `${progressPct}%` }}
+            <motion.div
+              initial={{ width: 0 }}
+              animate={{ width: `${progressPct}%` }}
+              transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
+              className="h-full rounded-full bg-[#047857]"
             />
           </div>
         </div>
