@@ -25,6 +25,10 @@ Format request & response: `application/json` (kecuali SSE `text/event-stream`).
 | `GET` | `/api/projects` | — | Daftar proyek beserta `client_name`, `client_email`, dan array `milestones[]` | `200 OK` |
 | `GET` | `/api/invoices` | `?status=paid\|unpaid\|overdue` *(opsional)* | Daftar invoice beserta `client_name`, `client_email`, `client_phone`, `pdf_url`, dan `payment_url` | `200 OK` |
 | `GET` | `/api/notifications` | `?channel=email\|whatsapp` *(opsional)* | Riwayat pencatatan pemberitahuan Email & WhatsApp (`notification_logs`) | `200 OK` |
+| `GET` | `/api/scheduled-billings` | `?status=scheduled\|sent\|paid\|cancelled` *(opsional)* | Daftar jadwal penagihan otomatis (*Pre-Approved Schedule*) | `200 OK` |
+| `POST` | `/api/scheduled-billings` | `{ "client_name", "client_email", "client_phone", "order_item", "quantity", "unit_price_idr", "total_idr", "billing_date", "due_date", "auto_wa_on_paid", "pre_approved", "notes" }` | Simpan & setujui jadwal penagihan otomatis baru | `201 Created` |
+| `PATCH` | `/api/scheduled-billings/:id/status` | `{ "status": "scheduled" \| "cancelled" }` | Ubah status jadwal (mis. batalkan sebelum tanggal kirim) | `200 OK` |
+| `DELETE` | `/api/scheduled-billings/:id` | — | Hapus jadwal penagihan berdasarkan ID | `200 OK` |
 
 ### 1.2 AI Agent Runs & Live Trace (SSE)
 
@@ -83,7 +87,7 @@ Mengembalikan detail `AgentRun` beserta seluruh array `steps` yang tersimpan di 
 ### 1.4 Webhook Midtrans
 
 #### `POST /api/webhooks/midtrans`
-Menerima notifikasi pembayaran dari Midtrans Sandbox (`order_id`, `status_code`, `gross_amount`, `signature_key`, `transaction_status`). Bila tanda tangan valid dan status `settlement` atau `capture`, sistem memperbarui `invoices.status = 'paid'` dan `paid_at = NOW()`.
+Menerima notifikasi pembayaran dari Midtrans Sandbox (`order_id`, `status_code`, `gross_amount`, `signature_key`, `transaction_status`). Bila tanda tangan valid dan status `settlement` atau `capture`, sistem memperbarui `invoices.status = 'paid'` dan `paid_at = NOW()`, serta (bila `auto_wa_on_paid` aktif) mengirim konfirmasi pembayaran lunas ke WhatsApp klien via Fonnte dan mencatatnya di `notification_logs`.
 
 ---
 
