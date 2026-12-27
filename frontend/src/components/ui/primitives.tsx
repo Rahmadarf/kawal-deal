@@ -1,5 +1,6 @@
 import { useEffect, useId, useState, type ButtonHTMLAttributes, type ReactNode } from "react";
 import { animate, motion } from "framer-motion";
+import { AlertCircle, RefreshCw } from "lucide-react";
 import { cn, formatIDR, formatNumberID } from "@/lib/utils";
 
 type ButtonVariant = "primary" | "secondary" | "danger-outline" | "ghost";
@@ -240,5 +241,110 @@ export function EmptyState({
       )}
       {action && <div className="mt-4">{action}</div>}
     </motion.div>
+  );
+}
+
+export function TableSkeleton({
+  rows = 4,
+  cols = 5,
+}: {
+  rows?: number;
+  cols?: number;
+}) {
+  return (
+    <div
+      aria-busy="true"
+      aria-label="Memuat data"
+      className="overflow-hidden rounded-xl border border-[#ECE8E4] bg-white"
+    >
+      <div className="border-b border-[#ECE8E4] bg-[#F5F3F0] px-4 py-3">
+        <div className="grid gap-4" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
+          {Array.from({ length: cols }).map((_, idx) => (
+            <div key={idx} className="kd-shimmer-surface h-3 w-20 rounded" />
+          ))}
+        </div>
+      </div>
+      <div className="divide-y divide-[#ECE8E4]">
+        {Array.from({ length: rows }).map((_, rIdx) => (
+          <div
+            key={rIdx}
+            className="grid items-center gap-4 px-4 py-3.5"
+            style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}
+          >
+            {Array.from({ length: cols }).map((_, cIdx) => (
+              <div
+                key={cIdx}
+                className={cn(
+                  "kd-shimmer-surface h-3.5 rounded",
+                  cIdx === 0 ? "w-28" : cIdx === cols - 1 ? "ml-auto w-16" : "w-3/4"
+                )}
+              />
+            ))}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+export function CardSkeleton({ count = 2 }: { count?: number }) {
+  return (
+    <div aria-busy="true" aria-label="Memuat data" className="grid gap-4 xl:grid-cols-2">
+      {Array.from({ length: count }).map((_, idx) => (
+        <div
+          key={idx}
+          className="space-y-3 rounded-xl border border-[#ECE8E4] bg-white p-5"
+        >
+          <div className="flex items-center justify-between gap-3">
+            <div className="kd-shimmer-surface h-4 w-44 rounded" />
+            <div className="kd-shimmer-surface h-3.5 w-16 rounded" />
+          </div>
+          <div className="kd-shimmer-surface h-3 w-56 rounded" />
+          <div className="grid grid-cols-3 gap-2 pt-2">
+            <div className="kd-shimmer-surface h-12 rounded-lg" />
+            <div className="kd-shimmer-surface h-12 rounded-lg" />
+            <div className="kd-shimmer-surface h-12 rounded-lg" />
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export function ErrorState({
+  title = "Gagal memuat data",
+  description = "Periksa koneksi internet atau pastikan server backend sedang aktif.",
+  onRetry,
+  isRetrying = false,
+}: {
+  title?: string;
+  description?: string;
+  onRetry?: () => void;
+  isRetrying?: boolean;
+}) {
+  return (
+    <div
+      role="alert"
+      className="flex flex-col items-center justify-center rounded-xl border border-[#F6CFCF] bg-[#FEF2F2]/60 px-6 py-8 text-center"
+    >
+      <AlertCircle className="h-6 w-6 text-[#B91C1C]" />
+      <p className="font-display mt-2.5 text-sm font-semibold text-[#1C1917]">
+        {title}
+      </p>
+      <p className="mt-1 max-w-md text-[13px] text-[#6B645E]">{description}</p>
+      {onRetry && (
+        <div className="mt-4">
+          <Button
+            size="sm"
+            variant="secondary"
+            disabled={isRetrying}
+            onClick={onRetry}
+          >
+            <RefreshCw className={cn("h-3.5 w-3.5", isRetrying && "animate-spin")} />
+            {isRetrying ? "Memuat ulang..." : "Coba lagi"}
+          </Button>
+        </div>
+      )}
+    </div>
   );
 }

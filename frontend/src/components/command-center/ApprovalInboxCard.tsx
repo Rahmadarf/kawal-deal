@@ -31,6 +31,7 @@ import {
 import {
   AnimatedIDR,
   Button,
+  CardSkeleton,
   CurrencyInput,
   EmptyState,
   SegmentedTabs,
@@ -154,9 +155,7 @@ export function ApprovalInboxCard({
       )}
 
       {isLoading ? (
-        <div className="rounded-xl border border-[#ECE8E4] bg-white p-6 text-center text-[13px] text-[#6B645E]">
-          Memuat daftar persetujuan...
-        </div>
+        <CardSkeleton count={1} />
       ) : list.length === 0 ? (
         <EmptyState
           title={
