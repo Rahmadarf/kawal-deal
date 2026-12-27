@@ -227,8 +227,22 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return res.json();
 }
 
+export interface DemoLoginResponse {
+  user: {
+    id: string;
+    name: string;
+    email: string;
+    business_name: string;
+  };
+  demo_mode: boolean;
+}
+
 export const api = {
   health: () => request<HealthResponse>("/health"),
+  demoLogin: () =>
+    request<DemoLoginResponse>("/auth/demo-login", {
+      method: "POST",
+    }),
   dashboardSummary: () => request<DashboardSummary>("/dashboard/summary"),
 
   // Agent Runs & Live Trace

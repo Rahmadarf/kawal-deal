@@ -5,7 +5,7 @@ import {
   useQuery,
 } from "@tanstack/react-query";
 import { AnimatePresence, MotionConfig, motion } from "framer-motion";
-import { Toaster } from "sonner";
+import { Toaster, toast } from "sonner";
 import { api, type Invoice } from "@/lib/api";
 import { AppShell, type NavPage } from "@/components/layout/AppShell";
 import { CommandCenterPage } from "@/pages/CommandCenterPage";
@@ -14,6 +14,8 @@ import { InvoicesPage } from "@/pages/InvoicesPage";
 import { ScheduledBillingsPage } from "@/pages/ScheduledBillingsPage";
 import { RateCardsPage } from "@/pages/RateCardsPage";
 import { NotificationsPage } from "@/pages/NotificationsPage";
+import { LandingPage } from "@/pages/LandingPage";
+import { AuthPage, type AuthUser } from "@/pages/AuthPage";
 import { AGENT_PRESETS } from "@/components/command-center/AgentCommandBox";
 
 const queryClient = new QueryClient({
@@ -26,7 +28,26 @@ const queryClient = new QueryClient({
   },
 });
 
-function KawalDealWorkspace() {
+type AppScreen = "landing" | "auth" | "dashboard";
+
+const SESSION_KEY = "kawaldeal_session_user_v1";
+
+function readSessionUser(): AuthUser | null {
+  try {
+    const raw = sessionStorage.getItem(SESSION_KEY);
+    return raw ? (JSON.parse(raw) as AuthUser) : null;
+  } catch {
+    return null;
+  }
+}
+
+function KawalDealWorkspace({
+  user,
+  onLogout,
+}: {
+  user: AuthUser;
+  onLogout: () => void;
+}) {
   const [activePage, setActivePage] = useState<NavPage>("command-center");
   const [prefilledPrompt, setPrefilledPrompt] = useState<{
     trigger: string;
@@ -62,6 +83,9 @@ function KawalDealWorkspace() {
       pendingApprovalCount={pendingApprovals.length}
       health={health}
       healthError={healthError}
+      userName={user.businessName}
+      userEmail={user.email}
+      onLogout={onLogout}
     >
       <AnimatePresence mode="wait">
         <motion.div
@@ -114,11 +138,86 @@ function KawalDealWorkspace() {
   );
 }
 
+function RootRouter() {
+  const [user, setUser] = useState<AuthUser | null>(() => readSessionUser());
+  const [screen, setScreen] = useState<AppScreen>(() =>
+    readSessionUser() ? "dashboard" : "landing"
+  );
+  const [authMode, setAuthMode] = useState<"login" | "register">("login");
+
+  const enterAuthenticated = (nextUser: AuthUser) => {
+    try {
+      sessionStorage.setItem(SESSION_KEY, JSON.stringify(nextUser));
+    } catch {
+      // ignore storage errors
+    }
+    setUser(nextUser);
+    setScreen("dashboard");
+  };
+
+  const handleEnterDemoDirect = async () => {
+    try {
+      const res = await api.demoLogin();
+      enterAuthenticated({
+        name: res.user.name,
+        email: res.user.email,
+        businessName: res.user.business_name,
+      });
+    } catch {
+      enterAuthenticated({
+        name: "Raka Pratama (Demo)",
+        email: "demo@kawaldeal.id",
+        businessName: "KawalDeal Studio",
+      });
+    }
+    toast.success("Masuk ke Dashboard Demo", {
+      description: "KawalDeal Studio siap digunakan.",
+    });
+  };
+
+  const handleLogout = () => {
+    try {
+      sessionStorage.removeItem(SESSION_KEY);
+    } catch {
+      // ignore
+    }
+    setUser(null);
+    setScreen("landing");
+    toast.info("Kamu telah keluar dari sesi", {
+      description: "Kembali ke halaman utama KawalDeal.",
+    });
+  };
+
+  if (screen === "dashboard" && user) {
+    return <KawalDealWorkspace user={user} onLogout={handleLogout} />;
+  }
+
+  if (screen === "auth") {
+    return (
+      <AuthPage
+        initialMode={authMode}
+        onBackToLanding={() => setScreen("landing")}
+        onAuthenticated={enterAuthenticated}
+      />
+    );
+  }
+
+  return (
+    <LandingPage
+      onOpenAuth={(mode = "login") => {
+        setAuthMode(mode);
+        setScreen("auth");
+      }}
+      onEnterDemo={handleEnterDemoDirect}
+    />
+  );
+}
+
 export default function App() {
   return (
     <MotionConfig reducedMotion="user">
       <QueryClientProvider client={queryClient}>
-        <KawalDealWorkspace />
+        <RootRouter />
         <Toaster
           position="bottom-right"
           richColors
