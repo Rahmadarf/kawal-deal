@@ -6,10 +6,9 @@ import {
   FileText,
   ReceiptText,
   ShieldCheck,
-  Sparkles,
   Zap,
 } from "lucide-react";
-import { Button, StatusChip } from "@/components/ui/primitives";
+import { Button } from "@/components/ui/primitives";
 
 interface LandingPageProps {
   onOpenAuth: (initialMode?: "login" | "register") => void;
@@ -57,14 +56,25 @@ const WORKFLOW_STEPS = [
   },
 ];
 
+const EASE = [0.22, 1, 0.36, 1] as const;
+
 export function LandingPage({ onOpenAuth, onEnterDemo }: LandingPageProps) {
   return (
     <div className="min-h-screen bg-white text-[#1C1917]">
-      {/* Minimal Editorial Navbar (lais.web.id discipline) */}
-      <header className="sticky top-0 z-30 border-b border-[#ECE8E4] bg-white/95 backdrop-blur-xs">
+      {/* Minimal Editorial Navbar */}
+      <motion.header
+        initial={{ opacity: 0, y: -8 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.35, ease: EASE }}
+        className="sticky top-0 z-30 border-b border-[#ECE8E4] bg-white/95 backdrop-blur-xs"
+      >
         <div className="mx-auto flex h-16 max-w-[1120px] items-center justify-between px-4 sm:px-6">
-          <a href="#top" className="flex items-center gap-2.5">
-            <img src="/logo.svg" alt="KawalDeal" className="h-8 w-8" />
+          <a href="#top" className="group flex items-center gap-2.5">
+            <img
+              src="/logo.svg"
+              alt="KawalDeal"
+              className="h-8 w-8 transition-transform duration-200 group-hover:scale-105"
+            />
             <span className="font-display text-lg font-bold tracking-tight text-[#1C1917]">
               KawalDeal
             </span>
@@ -105,35 +115,53 @@ export function LandingPage({ onOpenAuth, onEnterDemo }: LandingPageProps) {
             </Button>
           </div>
         </div>
-      </header>
+      </motion.header>
 
       <main id="top">
-        {/* Hero Section — Centered Clean Editorial */}
+        {/* Hero Section — Staggered Editorial Reveal (no pills) */}
         <section className="mx-auto max-w-[1120px] px-4 pb-16 pt-14 sm:px-6 sm:pt-20">
-          <motion.div
-            initial={{ opacity: 0, y: 12 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
-            className="mx-auto max-w-[740px] text-center"
-          >
-            <StatusChip tone="primary" bordered>
-              <Sparkles className="h-3 w-3" />
+          <div className="mx-auto max-w-[740px] text-center">
+            <motion.p
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.35, ease: EASE }}
+              className="font-mono-code text-xs font-semibold uppercase tracking-[0.12em] text-[#1D4ED8]"
+            >
               Back-office AI untuk Freelancer &amp; Micro-Agency Indonesia
-            </StatusChip>
+            </motion.p>
 
-            <h1 className="font-display mt-5 text-4xl font-bold leading-[1.12] tracking-[-0.02em] text-[#1C1917] sm:text-[52px]">
+            <motion.h1
+              initial={{ opacity: 0, y: 14 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.42, delay: 0.06, ease: EASE }}
+              className="font-display mt-4 text-4xl font-bold leading-[1.12] tracking-[-0.02em] text-[#1C1917] sm:text-[52px]"
+            >
               Urus penawaran, invoice, dan penagihan dalam{" "}
               <span className="text-[#1D4ED8]">di bawah 2 menit.</span>
-            </h1>
+            </motion.h1>
 
-            <p className="mx-auto mt-5 max-w-[600px] text-base leading-relaxed text-[#6B645E] sm:text-lg">
+            <motion.p
+              initial={{ opacity: 0, y: 14 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.42, delay: 0.12, ease: EASE }}
+              className="mx-auto mt-5 max-w-[600px] text-base leading-relaxed text-[#6B645E] sm:text-lg"
+            >
               Biarkan AI Agent membaca rate card, menyusun PDF quotation,
               membuat payment link Midtrans, dan menyiapkan pesan WhatsApp—tetap
               dengan <strong>persetujuan akhir di tanganmu</strong>.
-            </p>
+            </motion.p>
 
-            <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
-              <Button variant="primary" onClick={onEnterDemo} className="min-h-[46px] px-6 text-[15px]">
+            <motion.div
+              initial={{ opacity: 0, y: 14 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.4, delay: 0.18, ease: EASE }}
+              className="mt-8 flex flex-wrap items-center justify-center gap-3"
+            >
+              <Button
+                variant="primary"
+                onClick={onEnterDemo}
+                className="min-h-[46px] px-6 text-[15px]"
+              >
                 Buka Dashboard Demo
                 <ArrowRight className="h-4 w-4" />
               </Button>
@@ -144,9 +172,14 @@ export function LandingPage({ onOpenAuth, onEnterDemo }: LandingPageProps) {
               >
                 Masuk / Daftar Akun
               </Button>
-            </div>
+            </motion.div>
 
-            <div className="mt-5 flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-xs text-[#6B645E]">
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              transition={{ duration: 0.45, delay: 0.25 }}
+              className="mt-5 flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-xs text-[#6B645E]"
+            >
               <span className="inline-flex items-center gap-1.5">
                 <CheckCircle2 className="h-3.5 w-3.5 text-[#047857]" />
                 Demo Mode 1-klik tanpa registrasi
@@ -159,19 +192,23 @@ export function LandingPage({ onOpenAuth, onEnterDemo }: LandingPageProps) {
                 <CheckCircle2 className="h-3.5 w-3.5 text-[#047857]" />
                 100% kendali di Approval Gate
               </span>
-            </div>
-          </motion.div>
+            </motion.div>
+          </div>
 
-          {/* Clean Product Showcase Card (Approval Gate Preview) */}
+          {/* Animated Product Showcase Card */}
           <motion.div
-            initial={{ opacity: 0, y: 18 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.45, delay: 0.08, ease: [0.22, 1, 0.36, 1] }}
+            initial={{ opacity: 0, y: 24, scale: 0.98 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            transition={{ duration: 0.55, delay: 0.24, ease: EASE }}
             className="mx-auto mt-12 max-w-[920px] overflow-hidden rounded-2xl border border-[#ECE8E4] bg-[#F5F3F0]/60 p-4 sm:p-6"
           >
             <div className="grid gap-4 md:grid-cols-12">
               {/* Left mock Approval Card */}
-              <div className="rounded-xl border border-[#F3DFAE] bg-white p-5 shadow-[0_6px_24px_rgba(180,83,9,0.06)] md:col-span-7">
+              <motion.div
+                whileHover={{ y: -3 }}
+                transition={{ type: "spring", stiffness: 360, damping: 28 }}
+                className="rounded-xl border border-[#F3DFAE] bg-white p-5 shadow-[0_6px_24px_rgba(180,83,9,0.06)] md:col-span-7"
+              >
                 <div className="flex items-center justify-between gap-2">
                   <div>
                     <div className="font-display text-sm font-semibold text-[#1C1917]">
@@ -181,9 +218,10 @@ export function LandingPage({ onOpenAuth, onEnterDemo }: LandingPageProps) {
                       Belum ada yang dikirim. Periksa nominal lalu setujui.
                     </div>
                   </div>
-                  <StatusChip tone="warning" bordered>
+                  <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#B45309]">
+                    <span className="h-1.5 w-1.5 animate-pulse rounded-xs bg-[#B45309]" />
                     Approval Gate
-                  </StatusChip>
+                  </span>
                 </div>
 
                 <div className="mt-4 grid grid-cols-3 gap-2 rounded-lg bg-[#F5F3F0] p-3 text-xs">
@@ -208,70 +246,101 @@ export function LandingPage({ onOpenAuth, onEnterDemo }: LandingPageProps) {
                 </div>
 
                 <div className="mt-4 flex items-center justify-between border-t border-[#ECE8E4] pt-3">
-                  <span className="font-mono-code rounded bg-[#F5F3F0] px-2 py-1 text-[11px] text-[#1C1917]">
+                  <span className="font-mono-code text-[11px] font-medium text-[#6B645E]">
                     QUO-2026-004.pdf + Midtrans
                   </span>
-                  <span className="rounded-lg bg-[#1D4ED8] px-3 py-1.5 text-xs font-semibold text-white">
+                  <button
+                    type="button"
+                    onClick={onEnterDemo}
+                    className="rounded-lg bg-[#1D4ED8] px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[#1E40AF]"
+                  >
                     Setujui &amp; kirim
-                  </span>
+                  </button>
                 </div>
-              </div>
+              </motion.div>
 
-              {/* Right mock Live Trace */}
-              <div className="rounded-xl border border-[#ECE8E4] bg-white p-5 md:col-span-5">
+              {/* Right mock Live Trace with staggered steps */}
+              <motion.div
+                whileHover={{ y: -3 }}
+                transition={{ type: "spring", stiffness: 360, damping: 28 }}
+                className="rounded-xl border border-[#ECE8E4] bg-white p-5 md:col-span-5"
+              >
                 <div className="flex items-center justify-between">
                   <span className="font-display text-sm font-semibold text-[#1C1917]">
                     Live Agent Trace
                   </span>
-                  <StatusChip tone="primary">SSE Real-Time</StatusChip>
+                  <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#1D4ED8]">
+                    <span className="h-1.5 w-1.5 rounded-xs bg-[#1D4ED8]" />
+                    SSE Real-Time
+                  </span>
                 </div>
                 <ol className="mt-4 space-y-3 text-xs">
-                  <li className="flex items-start gap-2.5">
-                    <span className="mt-0.5 h-2 w-2 rounded-full bg-[#047857]" />
-                    <div>
-                      <div className="font-semibold text-[#1C1917]">
-                        Mencocokkan rate card
+                  {[
+                    {
+                      title: "Mencocokkan rate card",
+                      desc: "Landing Page + Midtrans ditemukan di DB",
+                      color: "bg-[#047857]",
+                      text: "text-[#1C1917]",
+                      pulse: false,
+                    },
+                    {
+                      title: "Menyusun termin & draf pesan",
+                      desc: "DP 40% & pelunasan 60% siap ditinjau",
+                      color: "bg-[#047857]",
+                      text: "text-[#1C1917]",
+                      pulse: false,
+                    },
+                    {
+                      title: "Berhenti di Approval Gate",
+                      desc: "Menunggu konfirmasi eksplisit manusia",
+                      color: "bg-[#B45309]",
+                      text: "text-[#B45309]",
+                      pulse: true,
+                    },
+                  ].map((item, idx) => (
+                    <motion.li
+                      key={item.title}
+                      initial={{ opacity: 0, x: -8 }}
+                      animate={{ opacity: 1, x: 0 }}
+                      transition={{
+                        duration: 0.3,
+                        delay: 0.4 + idx * 0.14,
+                        ease: EASE,
+                      }}
+                      className="flex items-start gap-2.5"
+                    >
+                      <span
+                        className={`mt-1 h-2 w-2 shrink-0 rounded-xs ${item.color} ${
+                          item.pulse ? "animate-pulse" : ""
+                        }`}
+                      />
+                      <div>
+                        <div className={`font-semibold ${item.text}`}>
+                          {item.title}
+                        </div>
+                        <div className="text-[#6B645E]">{item.desc}</div>
                       </div>
-                      <div className="text-[#6B645E]">
-                        Landing Page + Midtrans ditemukan di DB
-                      </div>
-                    </div>
-                  </li>
-                  <li className="flex items-start gap-2.5">
-                    <span className="mt-0.5 h-2 w-2 rounded-full bg-[#047857]" />
-                    <div>
-                      <div className="font-semibold text-[#1C1917]">
-                        Menyusun termin &amp; draf pesan
-                      </div>
-                      <div className="text-[#6B645E]">
-                        DP 40% &amp; pelunasan 60% siap ditinjau
-                      </div>
-                    </div>
-                  </li>
-                  <li className="flex items-start gap-2.5">
-                    <span className="mt-0.5 h-2 w-2 animate-pulse rounded-full bg-[#B45309]" />
-                    <div>
-                      <div className="font-semibold text-[#B45309]">
-                        Berhenti di Approval Gate
-                      </div>
-                      <div className="text-[#6B645E]">
-                        Menunggu konfirmasi eksplisit manusia
-                      </div>
-                    </div>
-                  </li>
+                    </motion.li>
+                  ))}
                 </ol>
-              </div>
+              </motion.div>
             </div>
           </motion.div>
         </section>
 
-        {/* 3-Column Features Section */}
+        {/* 3-Column Features Section with Scroll Reveal */}
         <section
           id="fitur"
           className="border-t border-[#ECE8E4] bg-[#F5F3F0]/45 py-16"
         >
           <div className="mx-auto max-w-[1120px] px-4 sm:px-6">
-            <div className="max-w-[540px]">
+            <motion.div
+              initial={{ opacity: 0, y: 14 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={{ once: true, amount: 0.3 }}
+              transition={{ duration: 0.4, ease: EASE }}
+              className="max-w-[540px]"
+            >
               <h2 className="font-display text-2xl font-bold tracking-tight text-[#1C1917] sm:text-3xl">
                 Dirancang khusus untuk alur kerja freelancer digital.
               </h2>
@@ -279,15 +348,24 @@ export function LandingPage({ onOpenAuth, onEnterDemo }: LandingPageProps) {
                 Bukan sekadar chatbot teks—setiap sesi agen terhubung langsung
                 ke database proyek, PDF generator, dan payment gateway.
               </p>
-            </div>
+            </motion.div>
 
             <div className="mt-8 grid gap-4 md:grid-cols-3">
-              {FEATURES.map((f) => {
+              {FEATURES.map((f, idx) => {
                 const Icon = f.icon;
                 return (
-                  <div
+                  <motion.div
                     key={f.title}
-                    className="kd-card-hover rounded-xl border border-[#ECE8E4] bg-white p-6"
+                    initial={{ opacity: 0, y: 18 }}
+                    whileInView={{ opacity: 1, y: 0 }}
+                    viewport={{ once: true, amount: 0.25 }}
+                    transition={{
+                      duration: 0.4,
+                      delay: idx * 0.08,
+                      ease: EASE,
+                    }}
+                    whileHover={{ y: -4 }}
+                    className="rounded-xl border border-[#ECE8E4] bg-white p-6 transition-shadow hover:shadow-[0_10px_28px_rgba(28,25,23,0.06)]"
                   >
                     <div className="inline-flex h-10 w-10 items-center justify-center rounded-lg bg-[#EFF6FF] text-[#1D4ED8]">
                       <Icon className="h-5 w-5" />
@@ -298,26 +376,44 @@ export function LandingPage({ onOpenAuth, onEnterDemo }: LandingPageProps) {
                     <p className="mt-1.5 text-[13.5px] leading-relaxed text-[#6B645E]">
                       {f.desc}
                     </p>
-                  </div>
+                  </motion.div>
                 );
               })}
             </div>
           </div>
         </section>
 
-        {/* 4-Step Workflow Section */}
-        <section id="cara-kerja" className="mx-auto max-w-[1120px] px-4 py-16 sm:px-6">
-          <div className="max-w-[560px]">
+        {/* 4-Step Workflow Section with Staggered Scroll Reveal */}
+        <section
+          id="cara-kerja"
+          className="mx-auto max-w-[1120px] px-4 py-16 sm:px-6"
+        >
+          <motion.div
+            initial={{ opacity: 0, y: 14 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ once: true, amount: 0.3 }}
+            transition={{ duration: 0.4, ease: EASE }}
+            className="max-w-[560px]"
+          >
             <h2 className="font-display text-2xl font-bold tracking-tight text-[#1C1917] sm:text-3xl">
               Dari brief mentah sampai status lunas, dalam 4 langkah jelas.
             </h2>
-          </div>
+          </motion.div>
 
           <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {WORKFLOW_STEPS.map((step) => (
-              <div
+            {WORKFLOW_STEPS.map((step, idx) => (
+              <motion.div
                 key={step.num}
-                className="rounded-xl border border-[#ECE8E4] bg-white p-5"
+                initial={{ opacity: 0, y: 18 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true, amount: 0.2 }}
+                transition={{
+                  duration: 0.38,
+                  delay: idx * 0.08,
+                  ease: EASE,
+                }}
+                whileHover={{ y: -3 }}
+                className="rounded-xl border border-[#ECE8E4] bg-white p-5 transition-colors hover:border-[#BFDBFE]"
               >
                 <div className="font-mono-code text-xs font-semibold text-[#1D4ED8]">
                   STEP {step.num}
@@ -328,14 +424,23 @@ export function LandingPage({ onOpenAuth, onEnterDemo }: LandingPageProps) {
                 <p className="mt-1.5 text-[13px] leading-relaxed text-[#6B645E]">
                   {step.desc}
                 </p>
-              </div>
+              </motion.div>
             ))}
           </div>
         </section>
 
         {/* Human-in-the-Loop Guarantee Banner */}
-        <section id="keamanan" className="mx-auto max-w-[1120px] px-4 pb-20 sm:px-6">
-          <div className="flex flex-col items-start justify-between gap-6 rounded-2xl border border-[#BFDBFE] bg-[#EFF6FF]/60 p-7 sm:flex-row sm:items-center sm:p-10">
+        <section
+          id="keamanan"
+          className="mx-auto max-w-[1120px] px-4 pb-20 sm:px-6"
+        >
+          <motion.div
+            initial={{ opacity: 0, y: 18, scale: 0.99 }}
+            whileInView={{ opacity: 1, y: 0, scale: 1 }}
+            viewport={{ once: true, amount: 0.3 }}
+            transition={{ duration: 0.45, ease: EASE }}
+            className="flex flex-col items-start justify-between gap-6 rounded-2xl border border-[#BFDBFE] bg-[#EFF6FF]/60 p-7 sm:flex-row sm:items-center sm:p-10"
+          >
             <div className="max-w-[600px]">
               <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#1D4ED8]">
                 <ShieldCheck className="h-4 w-4" />
@@ -358,7 +463,7 @@ export function LandingPage({ onOpenAuth, onEnterDemo }: LandingPageProps) {
               <Zap className="h-4 w-4" />
               Mulai Demo Sekarang
             </Button>
-          </div>
+          </motion.div>
         </section>
       </main>
 
