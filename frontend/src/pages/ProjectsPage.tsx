@@ -193,10 +193,46 @@ function ProjectCard({ project }: { project: ProjectWithDetails }) {
         </div>
       </div>
 
-      {/* Termin Table */}
+      {/* Termin List (Mobile) + Table (Desktop) */}
       {project.milestones.length > 0 && (
-        <div className="mt-4 overflow-x-auto rounded-xl border border-[#ECE8E4]">
-          <table className="w-full border-collapse text-left text-[13px]">
+        <>
+          {/* Mobile Compact Termin List (< sm) */}
+          <div className="mt-4 divide-y divide-[#ECE8E4] rounded-xl border border-[#ECE8E4] sm:hidden">
+            {project.milestones.map((m) => {
+              const mStatus = getMilestoneStatusMeta(m.status);
+              const delta = getDaysDeltaFromToday(m.due_date);
+              const isLate =
+                m.status !== "paid" && delta !== null && delta < 0;
+
+              return (
+                <div key={`m-${m.id}`} className="p-3 text-xs">
+                  <div className="flex items-start justify-between gap-2">
+                    <span className="font-semibold text-[#1C1917]">
+                      {m.name} ({m.percentage}%)
+                    </span>
+                    <span className="font-display shrink-0 font-bold text-[#1C1917] tabular-nums">
+                      {formatIDR(m.amount_idr)}
+                    </span>
+                  </div>
+                  <div className="mt-1.5 flex items-center justify-between gap-2">
+                    <span className="text-[#6B645E]">
+                      {formatDateID(m.due_date)}
+                      {isLate && delta !== null && (
+                        <span className="ml-1 font-medium text-[#B91C1C]">
+                          • Telat {Math.abs(delta)} hari
+                        </span>
+                      )}
+                    </span>
+                    <StatusChip tone={mStatus.tone}>{mStatus.label}</StatusChip>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Desktop Termin Table (sm+) */}
+          <div className="mt-4 hidden overflow-hidden rounded-xl border border-[#ECE8E4] sm:block">
+            <table className="w-full border-collapse text-left text-[13px]">
             <thead>
               <tr className="border-b border-[#ECE8E4] bg-[#F5F3F0] text-xs font-semibold text-[#6B645E]">
                 <th className="px-3.5 py-2.5">Termin</th>
@@ -252,7 +288,8 @@ function ProjectCard({ project }: { project: ProjectWithDetails }) {
               })}
             </tbody>
           </table>
-        </div>
+          </div>
+        </>
       )}
     </article>
   );
