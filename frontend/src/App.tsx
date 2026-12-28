@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   QueryClient,
   QueryClientProvider,
@@ -6,7 +6,14 @@ import {
 } from "@tanstack/react-query";
 import { AnimatePresence, MotionConfig, motion } from "framer-motion";
 import { Toaster, toast } from "sonner";
-import { api, type Invoice } from "@/lib/api";
+import {
+  api,
+  ApiError,
+  clearAuthToken,
+  getAuthToken,
+  setAuthToken,
+  type Invoice,
+} from "@/lib/api";
 import { AppShell, type NavPage } from "@/components/layout/AppShell";
 import { CommandCenterPage } from "@/pages/CommandCenterPage";
 import { ProjectsPage } from "@/pages/ProjectsPage";
@@ -188,7 +195,49 @@ function RootRouter() {
   const [authMode, setAuthMode] = useState<"login" | "register">("login");
   const [shouldStartTour, setShouldStartTour] = useState(false);
 
+  // Verify active JWT session via /api/auth/me on initial mount
+  useEffect(() => {
+    const token = getAuthToken();
+    if (!token) return;
+    let cancelled = false;
+    api
+      .getMe()
+      .then((res) => {
+        if (cancelled) return;
+        const verifiedUser: AuthUser = {
+          name: res.user.name,
+          email: res.user.email,
+          businessName: res.user.business_name,
+        };
+        try {
+          sessionStorage.setItem(SESSION_KEY, JSON.stringify(verifiedUser));
+        } catch {
+          // ignore
+        }
+        setUser(verifiedUser);
+        setScreen((prev) => (prev === "landing" ? "dashboard" : prev));
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        if (err instanceof ApiError && err.status === 401) {
+          clearAuthToken();
+          try {
+            sessionStorage.removeItem(SESSION_KEY);
+          } catch {
+            // ignore
+          }
+          queryClient.clear();
+          setUser(null);
+          setScreen("landing");
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   const enterAuthenticated = (nextUser: AuthUser, isNewAccount: boolean) => {
+    queryClient.clear();
     try {
       sessionStorage.setItem(SESSION_KEY, JSON.stringify(nextUser));
     } catch {
@@ -205,6 +254,7 @@ function RootRouter() {
   const handleEnterDemoDirect = async () => {
     try {
       const res = await api.demoLogin();
+      if (res.token) setAuthToken(res.token);
       enterAuthenticated(
         {
           name: res.user.name,
@@ -229,15 +279,17 @@ function RootRouter() {
   };
 
   const handleLogout = () => {
+    clearAuthToken();
     try {
       sessionStorage.removeItem(SESSION_KEY);
     } catch {
       // ignore
     }
+    queryClient.clear();
     setUser(null);
     setScreen("landing");
     toast.info("Kamu telah keluar dari sesi", {
-      description: "Kembali ke halaman utama KawalDeal.",
+      description: "Token dan cache akun telah dibersihkan.",
     });
   };
 
