@@ -19,8 +19,20 @@ type TelegramService struct {
 	allowedChatID int64
 	httpClient    *http.Client
 
+	// Optional dynamic resolvers backed by PostgreSQL (telegram_connections)
+	CheckAuthorized func(chatID int64) bool
+	ResolveChatID   func(userID string) int64
+
 	mu               sync.RWMutex
 	lastActiveChatID int64
+	botUsername      string
+}
+
+type TelegramUser struct {
+	ID        int64  `json:"id"`
+	Username  string `json:"username"`
+	FirstName string `json:"first_name"`
+	LastName  string `json:"last_name"`
 }
 
 type TelegramMessage struct {
@@ -28,7 +40,8 @@ type TelegramMessage struct {
 	Chat      struct {
 		ID int64 `json:"id"`
 	} `json:"chat"`
-	Text string `json:"text"`
+	From *TelegramUser `json:"from,omitempty"`
+	Text string        `json:"text"`
 }
 
 type TelegramCallbackQuery struct {
@@ -63,10 +76,56 @@ func (s *TelegramService) IsConfigured() bool {
 }
 
 func (s *TelegramService) IsAuthorized(chatID int64) bool {
-	if s.allowedChatID == 0 {
+	if s.CheckAuthorized != nil && s.CheckAuthorized(chatID) {
 		return true
 	}
-	return chatID == s.allowedChatID
+	if s.allowedChatID != 0 {
+		return chatID == s.allowedChatID
+	}
+	return false
+}
+
+// BotUsername returns the bot's Telegram username via getMe (cached in memory).
+func (s *TelegramService) BotUsername(ctx context.Context) string {
+	s.mu.RLock()
+	cached := s.botUsername
+	s.mu.RUnlock()
+	if cached != "" || !s.IsConfigured() {
+		return cached
+	}
+
+	respBytes, err := s.apiCall(ctx, "getMe", nil)
+	if err != nil {
+		return ""
+	}
+	var env struct {
+		OK     bool `json:"ok"`
+		Result struct {
+			Username string `json:"username"`
+		} `json:"result"`
+	}
+	if err := json.Unmarshal(respBytes, &env); err == nil && env.OK && env.Result.Username != "" {
+		s.mu.Lock()
+		s.botUsername = env.Result.Username
+		s.mu.Unlock()
+		return env.Result.Username
+	}
+	return ""
+}
+
+// TargetChatIDForUser resolves the paired chat_id for a user, falling back to TargetChatID.
+func (s *TelegramService) TargetChatIDForUser(userID string) int64 {
+	if s.ResolveChatID != nil && userID != "" {
+		if cid := s.ResolveChatID(userID); cid != 0 {
+			return cid
+		}
+	}
+	return s.TargetChatID()
+}
+
+func isPairingCommand(text string) bool {
+	t := strings.TrimSpace(text)
+	return strings.HasPrefix(t, "/pair ") || strings.HasPrefix(t, "/start pair_")
 }
 
 func (s *TelegramService) RememberChatID(chatID int64) {
@@ -221,11 +280,13 @@ func (s *TelegramService) StartPolling(
 				offset = upd.UpdateID + 1
 			}
 			if upd.Message != nil && upd.Message.Text != "" {
-				if !s.IsAuthorized(upd.Message.Chat.ID) {
-					_ = s.SendMessage(ctx, upd.Message.Chat.ID, "Maaf, akun Telegram ini tidak terdaftar sebagai pemilik KawalDeal.")
+				if !isPairingCommand(upd.Message.Text) && !s.IsAuthorized(upd.Message.Chat.ID) {
+					_ = s.SendMessage(ctx, upd.Message.Chat.ID, "Akun Telegram ini belum terhubung dengan KawalDeal.\n\nBuka Dashboard Web KawalDeal → menu Integrasi Telegram untuk membuat kode/link pairing 1-klik.")
 					continue
 				}
-				s.RememberChatID(upd.Message.Chat.ID)
+				if s.IsAuthorized(upd.Message.Chat.ID) {
+					s.RememberChatID(upd.Message.Chat.ID)
+				}
 				go onMessage(ctx, upd.Message)
 			}
 			if upd.CallbackQuery != nil && upd.CallbackQuery.Message != nil {

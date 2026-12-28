@@ -36,6 +36,32 @@ func NewTelegramRunner(tg *services.TelegramService, db *pgxpool.Pool, orch *age
 		runChatID: make(map[string]int64),
 	}
 
+	// Dynamic authorization & chat lookup backed by PostgreSQL telegram_connections
+	tg.CheckAuthorized = func(chatID int64) bool {
+		if db == nil || chatID == 0 {
+			return false
+		}
+		var exists bool
+		err := db.QueryRow(context.Background(),
+			`SELECT EXISTS(SELECT 1 FROM telegram_connections WHERE chat_id = $1)`,
+			chatID,
+		).Scan(&exists)
+		return err == nil && exists
+	}
+	tg.ResolveChatID = func(userID string) int64 {
+		if db == nil || userID == "" {
+			return 0
+		}
+		var cid int64
+		if err := db.QueryRow(context.Background(),
+			`SELECT chat_id FROM telegram_connections WHERE user_id = $1 LIMIT 1`,
+			userID,
+		).Scan(&cid); err == nil {
+			return cid
+		}
+		return 0
+	}
+
 	// Hook: push interactive Approval Gate card to freelancer's Telegram whenever any agent run pauses.
 	orch.OnApprovalCreated = func(req models.ApprovalRequest) {
 		if !tg.IsConfigured() {
@@ -43,6 +69,9 @@ func NewTelegramRunner(tg *services.TelegramService, db *pgxpool.Pool, orch *age
 		}
 		summary := formatApprovalSummary(req)
 		chatID := r.popRunChat(req.RunID)
+		if chatID == 0 {
+			chatID = tg.TargetChatIDForUser(req.UserID)
+		}
 		_ = tg.SendApprovalCard(context.Background(), chatID, req.ID, req.Title, summary)
 	}
 
@@ -52,6 +81,9 @@ func NewTelegramRunner(tg *services.TelegramService, db *pgxpool.Pool, orch *age
 			return
 		}
 		chatID := r.popRunChat(run.ID)
+		if chatID == 0 {
+			chatID = tg.TargetChatIDForUser(run.UserID)
+		}
 		if chatID != 0 {
 			r.appendHistory(chatID, "assistant", finalText)
 		}
@@ -125,6 +157,14 @@ func (r *TelegramRunner) handleMessage(ctx context.Context, msg *services.Telegr
 	chatID := msg.Chat.ID
 
 	switch {
+	case strings.HasPrefix(text, "/start pair_"):
+		code := strings.TrimSpace(strings.TrimPrefix(text, "/start pair_"))
+		r.handlePairing(ctx, msg, code)
+
+	case strings.HasPrefix(text, "/pair "):
+		code := strings.TrimSpace(strings.TrimPrefix(text, "/pair "))
+		r.handlePairing(ctx, msg, code)
+
 	case text == "/start" || text == "/help":
 		r.clearHistory(chatID)
 		help := fmt.Sprintf(
@@ -222,6 +262,77 @@ func (r *TelegramRunner) handleCallback(ctx context.Context, cb *services.Telegr
 		_ = r.tg.AnswerCallbackQuery(ctx, cb.ID, "Aksi dibatalkan.")
 		_ = r.tg.EditMessageText(ctx, chatID, msgID, fmt.Sprintf("❌ DITOLAK via Telegram\n\n%s\nTidak ada email, WA, atau tagihan yang dikirim.", req.Title))
 	}
+}
+
+func (r *TelegramRunner) handlePairing(ctx context.Context, msg *services.TelegramMessage, rawCode string) {
+	chatID := msg.Chat.ID
+	code := strings.ToUpper(strings.TrimSpace(rawCode))
+	if r.db == nil {
+		_ = r.tg.SendMessage(ctx, chatID, "Database belum terhubung. Coba lagi beberapa saat.")
+		return
+	}
+	if code == "" {
+		_ = r.tg.SendMessage(ctx, chatID, "Format pairing tidak valid. Kirim /pair KODE atau gunakan tombol 1-klik di Dashboard KawalDeal.")
+		return
+	}
+
+	var userID string
+	err := r.db.QueryRow(ctx,
+		`SELECT user_id FROM telegram_pairing_codes
+		 WHERE code = $1 AND used_at IS NULL AND expires_at > NOW()`,
+		code,
+	).Scan(&userID)
+	if err != nil || userID == "" {
+		_ = r.tg.SendMessage(ctx, chatID, "❌ Kode pairing tidak valid atau sudah kedaluwarsa (berlaku 10 menit).\n\nSilakan buat kode baru di Dashboard Web KawalDeal → Integrasi Telegram.")
+		return
+	}
+
+	username := ""
+	firstName := ""
+	if msg.From != nil {
+		username = msg.From.Username
+		firstName = strings.TrimSpace(msg.From.FirstName + " " + msg.From.LastName)
+	}
+
+	// Ensure chat_id is not bound to a stale row, then upsert connection for this user
+	_, _ = r.db.Exec(ctx, `DELETE FROM telegram_connections WHERE chat_id = $1 AND user_id <> $2`, chatID, userID)
+	_, err = r.db.Exec(ctx,
+		`INSERT INTO telegram_connections (user_id, chat_id, username, first_name, connected_at)
+		 VALUES ($1, $2, $3, $4, NOW())
+		 ON CONFLICT (user_id) DO UPDATE
+		 SET chat_id = EXCLUDED.chat_id,
+		     username = EXCLUDED.username,
+		     first_name = EXCLUDED.first_name,
+		     connected_at = NOW()`,
+		userID, chatID, username, firstName,
+	)
+	if err != nil {
+		_ = r.tg.SendMessage(ctx, chatID, "Gagal menyimpan koneksi Telegram: "+err.Error())
+		return
+	}
+
+	_, _ = r.db.Exec(ctx, `UPDATE telegram_pairing_codes SET used_at = NOW() WHERE code = $1`, code)
+	r.tg.RememberChatID(chatID)
+	r.clearHistory(chatID)
+
+	label := firstName
+	if username != "" {
+		label = "@" + username
+	}
+	if label == "" {
+		label = fmt.Sprintf("Chat ID %d", chatID)
+	}
+
+	_ = r.tg.SendMessage(ctx, chatID, fmt.Sprintf(
+		"✅ Akun Telegram (%s) berhasil terhubung dengan KawalDeal!\n\n"+
+			"Sekarang Anda bisa langsung:\n"+
+			"• Kirim brief klien atau perintah bebas untuk AI Agent\n"+
+			"• Cek status pelunasan & kekurangan pembayaran klien\n"+
+			"• Approve / Tolak Approval Gate langsung dari Telegram\n"+
+			"• Menerima alert otomatis saat klien melunasi invoice Midtrans\n\n"+
+			"Ketik /summary untuk melihat ringkasan cashflow saat ini.",
+		label,
+	))
 }
 
 func (r *TelegramRunner) sendSummary(ctx context.Context, chatID int64) {

@@ -89,6 +89,43 @@ Mengembalikan detail `AgentRun` beserta seluruh array `steps` yang tersimpan di 
 #### `POST /api/webhooks/midtrans`
 Menerima notifikasi pembayaran dari Midtrans Sandbox (`order_id`, `status_code`, `gross_amount`, `signature_key`, `transaction_status`). Bila tanda tangan valid dan status `settlement` atau `capture`, sistem memperbarui `invoices.status = 'paid'` dan `paid_at = NOW()`, serta (bila `auto_wa_on_paid` aktif) mengirim konfirmasi pembayaran lunas ke WhatsApp klien via Fonnte dan mencatatnya di `notification_logs`.
 
+### 1.5 Integrasi Telegram (Dynamic Account Pairing)
+
+Menggantikan hardcode `TELEGRAM_ALLOWED_CHAT_ID` agar user dapat menghubungkan atau memutus akun Telegram sendiri langsung dari Dashboard Web.
+
+| Method | Path | Fungsi | Status Sukses |
+|--------|------|--------|---------------|
+| `GET` | `/api/integrations/telegram` | Cek status koneksi Telegram (`bot_configured`, `bot_username`, `connected`, `connection`, `active_code`) | `200 OK` |
+| `POST` | `/api/integrations/telegram/pair-code` | Generate kode OTP 10 menit + `deep_link` 1-klik (`https://t.me/<bot>?start=pair_<CODE>`) | `201 Created` |
+| `POST` | `/api/integrations/telegram/test` | Kirim pesan tes ke akun Telegram yang sedang terhubung | `200 OK` |
+| `DELETE` | `/api/integrations/telegram` | Putuskan koneksi akun Telegram user saat ini | `200 OK` |
+
+**Response `GET /api/integrations/telegram` (`200 OK`):**
+```json
+{
+  "bot_configured": true,
+  "bot_username": "KawalDealSupportBot",
+  "connected": true,
+  "connection": {
+    "chat_id": 123456789,
+    "username": "rahmadarifin",
+    "first_name": "Rahmad Arifin",
+    "connected_at": "2026-12-28T06:00:00Z"
+  },
+  "active_code": null
+}
+```
+
+**Response `POST /api/integrations/telegram/pair-code` (`201 Created`):**
+```json
+{
+  "code": "KD8A4F2C",
+  "deep_link": "https://t.me/KawalDealSupportBot?start=pair_KD8A4F2C",
+  "expires_at": "2026-12-28T06:15:00Z",
+  "bot_username": "KawalDealSupportBot"
+}
+```
+
 ---
 
 ## 2. Kontrak *Tool Calling* AI Agent

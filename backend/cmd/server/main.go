@@ -97,6 +97,12 @@ func main() {
 	api.POST("/approvals/:id/approve", h.ApproveRequest)
 	api.POST("/approvals/:id/reject", h.RejectRequest)
 
+	// Integrations (Dynamic Telegram Pairing)
+	api.GET("/integrations/telegram", h.GetTelegramIntegration)
+	api.POST("/integrations/telegram/pair-code", h.CreateTelegramPairCode)
+	api.POST("/integrations/telegram/test", h.SendTelegramTestMessage)
+	api.DELETE("/integrations/telegram", h.DisconnectTelegram)
+
 	// Payment Webhook
 	api.POST("/webhooks/midtrans", h.MidtransWebhook)
 

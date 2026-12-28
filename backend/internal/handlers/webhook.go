@@ -239,7 +239,8 @@ func (h *Handler) dispatchPaidNotifications(userID, clientID, invID, invNum, cli
 
 	// 2. Alert pembayaran masuk ke Telegram Bot Freelancer
 	if h.Telegram != nil && h.Telegram.IsConfigured() {
-		if err := h.Telegram.SendMessage(bgCtx, 0,
+		targetChatID := h.Telegram.TargetChatIDForUser(userID)
+		if err := h.Telegram.SendMessage(bgCtx, targetChatID,
 			fmt.Sprintf("💰 Pembayaran Masuk! Invoice %s (%s) sebesar Rp%d telah LUNAS via Midtrans.%s", invNum, clientName, amountIDR, waSentNote),
 		); err != nil {
 			log.Printf("[WARN] Telegram paid alert failed for %s: %v", invNum, err)
