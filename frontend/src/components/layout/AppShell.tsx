@@ -106,6 +106,7 @@ interface AppShellProps {
   userEmail?: string;
   onOpenCommandPalette?: () => void;
   onOpenGuide?: () => void;
+  onOpenProfile?: () => void;
   onLogout: () => void;
   children: ReactNode;
 }
@@ -120,6 +121,7 @@ export function AppShell({
   userEmail = "demo@kawaldeal.id",
   onOpenCommandPalette,
   onOpenGuide,
+  onOpenProfile,
   onLogout,
   children,
 }: AppShellProps) {
@@ -252,12 +254,15 @@ export function AppShell({
           </span>
         </button>
         <div className="flex items-center gap-2">
-          <div
-            className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#1D4ED8] text-xs font-semibold text-white"
-            title={userName}
+          <button
+            type="button"
+            onClick={onOpenProfile}
+            className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg bg-[#1D4ED8] text-xs font-semibold text-white transition-colors hover:bg-[#1E40AF]"
+            title={`Edit Profil — ${userName}`}
+            aria-label="Edit Profil dan Akun"
           >
             {userInitials}
-          </div>
+          </button>
           <button
             type="button"
             onClick={() => setLogoutConfirmOpen(true)}
@@ -428,12 +433,20 @@ export function AppShell({
               isCollapsed ? "flex-col justify-center" : "justify-between px-1"
             )}
           >
-            <div className="flex min-w-0 items-center gap-2.5">
+            <button
+              type="button"
+              onClick={onOpenProfile}
+              title="Edit Profil & Akun Bisnis"
+              className={cn(
+                "group flex min-w-0 cursor-pointer items-center gap-2.5 rounded-lg p-1 text-left transition-colors hover:bg-[#F5F3F0] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2563EB]",
+                !isCollapsed && "flex-1"
+              )}
+            >
               <motion.div
                 layout
                 animate={{ scale: isCollapsed ? 1.05 : 1 }}
                 transition={{ type: "spring", stiffness: 400, damping: 28 }}
-                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#1D4ED8] text-xs font-semibold text-white"
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#1D4ED8] text-xs font-semibold text-white transition-colors group-hover:bg-[#1E40AF]"
               >
                 {userInitials}
               </motion.div>
@@ -445,9 +458,9 @@ export function AppShell({
                     animate={{ opacity: 1, x: 0 }}
                     exit={{ opacity: 0, x: -4 }}
                     transition={{ duration: 0.14 }}
-                    className="min-w-0"
+                    className="min-w-0 flex-1"
                   >
-                    <div className="truncate text-[13px] font-semibold text-[#1C1917]">
+                    <div className="truncate text-[13px] font-semibold text-[#1C1917] group-hover:text-[#1D4ED8]">
                       {userName}
                     </div>
                     <div className="truncate text-xs text-[#6B645E]">
@@ -456,7 +469,7 @@ export function AppShell({
                   </motion.div>
                 )}
               </AnimatePresence>
-            </div>
+            </button>
 
             <motion.button
               layout

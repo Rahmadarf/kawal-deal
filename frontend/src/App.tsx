@@ -16,6 +16,11 @@ import {
 } from "@/lib/api";
 import { AppShell, type NavPage } from "@/components/layout/AppShell";
 import { CommandPalette } from "@/components/layout/CommandPalette";
+import {
+  ProfileAccountModal,
+  readProfileOverride,
+  type ProfileOverride,
+} from "@/components/layout/ProfileAccountModal";
 import { CommandCenterPage } from "@/pages/CommandCenterPage";
 import { ProjectsPage } from "@/pages/ProjectsPage";
 import { InvoicesPage } from "@/pages/InvoicesPage";
@@ -64,6 +69,7 @@ function KawalDealWorkspace({
   onboardingProfile,
   autoStartTour,
   onTourConsumed,
+  onUpdateProfile,
   onEditOnboarding,
   onLogout,
 }: {
@@ -71,11 +77,13 @@ function KawalDealWorkspace({
   onboardingProfile: OnboardingProfile | null;
   autoStartTour: boolean;
   onTourConsumed: () => void;
+  onUpdateProfile: (override: ProfileOverride) => void;
   onEditOnboarding: () => void;
   onLogout: () => void;
 }) {
   const [activePage, setActivePage] = useState<NavPage>("command-center");
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
+  const [profileModalOpen, setProfileModalOpen] = useState(false);
   const [tourOpen, setTourOpen] = useState(
     () => autoStartTour || !hasSeenFeatureTour()
   );
@@ -117,6 +125,7 @@ function KawalDealWorkspace({
         userName={user.businessName}
         userEmail={user.email}
         onOpenCommandPalette={() => setCommandPaletteOpen(true)}
+        onOpenProfile={() => setProfileModalOpen(true)}
         onOpenGuide={() => {
           setActivePage("command-center");
           window.setTimeout(() => setTourOpen(true), 80);
@@ -178,6 +187,19 @@ function KawalDealWorkspace({
         onOpenChange={setCommandPaletteOpen}
         onNavigate={setActivePage}
         onRunPreset={goToCommandCenterWithPreset}
+        onOpenGuide={() => {
+          setActivePage("command-center");
+          window.setTimeout(() => setTourOpen(true), 80);
+        }}
+      />
+
+      <ProfileAccountModal
+        open={profileModalOpen}
+        user={user}
+        onboardingProfile={onboardingProfile}
+        onClose={() => setProfileModalOpen(false)}
+        onSaveProfile={onUpdateProfile}
+        onEditOnboarding={onEditOnboarding}
         onOpenGuide={() => {
           setActivePage("command-center");
           window.setTimeout(() => setTourOpen(true), 80);
@@ -265,10 +287,11 @@ function RootRouter() {
       .getMe()
       .then((res) => {
         if (cancelled) return;
+        const override = readProfileOverride(res.user.email);
         const verifiedUser: AuthUser = {
-          name: res.user.name,
+          name: override?.name || res.user.name,
           email: res.user.email,
-          businessName: res.user.business_name,
+          businessName: override?.businessName || res.user.business_name,
         };
         try {
           sessionStorage.setItem(SESSION_KEY, JSON.stringify(verifiedUser));
@@ -341,6 +364,23 @@ function RootRouter() {
     });
   };
 
+  const handleUpdateProfile = (override: ProfileOverride) => {
+    setUser((prev) => {
+      if (!prev) return prev;
+      const updated: AuthUser = {
+        ...prev,
+        name: override.name,
+        businessName: override.businessName,
+      };
+      try {
+        sessionStorage.setItem(SESSION_KEY, JSON.stringify(updated));
+      } catch {
+        // ignore
+      }
+      return updated;
+    });
+  };
+
   const handleLogout = () => {
     clearAuthToken();
     try {
@@ -383,6 +423,7 @@ function RootRouter() {
         onboardingProfile={onboardingProfile}
         autoStartTour={shouldStartTour}
         onTourConsumed={() => setShouldStartTour(false)}
+        onUpdateProfile={handleUpdateProfile}
         onEditOnboarding={() => setScreen("onboarding")}
         onLogout={handleLogout}
       />
