@@ -414,14 +414,20 @@ function RootRouter() {
 
   const enterAuthenticated = (nextUser: AuthUser, isNewAccount: boolean) => {
     queryClient.clear();
+    const override = readProfileOverride(nextUser.email);
+    const mergedUser: AuthUser = {
+      ...nextUser,
+      name: override?.name || nextUser.name,
+      businessName: override?.businessName || nextUser.businessName,
+    };
     try {
-      sessionStorage.setItem(SESSION_KEY, JSON.stringify(nextUser));
+      sessionStorage.setItem(SESSION_KEY, JSON.stringify(mergedUser));
     } catch {
       // ignore storage errors
     }
-    setUser(nextUser);
+    setUser(mergedUser);
     setAuthModalOpen(false);
-    const existingProfile = readOnboardingProfile(nextUser.email);
+    const existingProfile = readOnboardingProfile(mergedUser.email);
     setOnboardingProfile(existingProfile);
     // Demo & Login go straight to Dashboard; Onboarding shows for new sign-ups
     setScreen(isNewAccount ? "onboarding" : "dashboard");

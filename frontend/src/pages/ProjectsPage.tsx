@@ -427,12 +427,12 @@ function ProjectCard({ project }: { project: ProjectWithDetails }) {
               {formatIDR(paidAmount)} dari {formatIDR(project.total_amount)}
             </span>
           </div>
-          <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-[#F5F3F0]">
+          <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-xs bg-[#F5F3F0]">
             <motion.div
               initial={{ width: 0 }}
               animate={{ width: `${progressPct}%` }}
               transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
-              className="h-full rounded-full bg-[#047857]"
+              className="h-full rounded-xs bg-[#047857]"
             />
           </div>
         </div>
