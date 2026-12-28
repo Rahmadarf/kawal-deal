@@ -209,6 +209,9 @@ export function AppShell({
     ...(health?.whatsapp_ready !== undefined
       ? [{ label: "WhatsApp (Fonnte)", ok: Boolean(health?.whatsapp_ready) }]
       : []),
+    ...(health?.telegram_ready !== undefined
+      ? [{ label: "Telegram Bot", ok: Boolean(health?.telegram_ready) }]
+      : []),
   ];
   const activeCount = integrations.filter((i) => i.ok).length;
   const totalCount = integrations.length;
