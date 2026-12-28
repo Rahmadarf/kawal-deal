@@ -8,7 +8,7 @@ import {
   ChevronDown,
   LayoutGrid,
   LogOut,
-  Menu,
+  Plus,
   ReceiptText,
   Send,
   Users,
@@ -705,15 +705,11 @@ export function AppShell({
             className="relative flex h-14 w-14 items-center justify-center rounded-full bg-[#1D4ED8] text-white shadow-[0_10px_28px_rgba(29,78,216,0.35)] transition-colors hover:bg-[#1E40AF] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2563EB]"
           >
             <motion.span
-              animate={{ rotate: mobileMenuOpen ? 90 : 0 }}
-              transition={{ type: "spring", stiffness: 420, damping: 24 }}
+              animate={{ rotate: mobileMenuOpen ? 45 : 0 }}
+              transition={{ type: "spring", stiffness: 440, damping: 24 }}
               className="inline-flex items-center justify-center"
             >
-              {mobileMenuOpen ? (
-                <X className="h-6 w-6" />
-              ) : (
-                <Menu className="h-6 w-6" />
-              )}
+              <Plus className="h-6 w-6 stroke-[2.25]" />
             </motion.span>
 
             {pendingApprovalCount > 0 && !mobileMenuOpen && (
