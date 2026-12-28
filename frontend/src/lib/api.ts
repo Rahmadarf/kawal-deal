@@ -192,6 +192,35 @@ export interface ScheduledBillingsResult {
   mode: "live" | "local_preview";
 }
 
+export interface TelegramConnectionInfo {
+  chat_id: number;
+  username?: string;
+  first_name?: string;
+  connected_at: string;
+}
+
+export interface TelegramActiveCode {
+  code: string;
+  deep_link: string;
+  expires_at: string;
+  bot_username?: string;
+}
+
+export interface TelegramIntegrationStatus {
+  bot_configured: boolean;
+  bot_username?: string;
+  connected: boolean;
+  connection: TelegramConnectionInfo | null;
+  active_code: TelegramActiveCode | null;
+}
+
+export interface TelegramPairCodeResponse {
+  code: string;
+  deep_link: string;
+  expires_at: string;
+  bot_username: string;
+}
+
 const LOCAL_SCHEDULES_KEY = "kawaldeal_scheduled_billings_v1";
 
 function readLocalSchedules(): ScheduledBilling[] {
@@ -406,4 +435,23 @@ export const api = {
       throw err;
     }
   },
+
+  // Telegram Dynamic Account Pairing (Section 1.5)
+  getTelegramIntegration: () =>
+    request<TelegramIntegrationStatus>("/integrations/telegram"),
+  createTelegramPairCode: () =>
+    request<TelegramPairCodeResponse>("/integrations/telegram/pair-code", {
+      method: "POST",
+    }),
+  testTelegramIntegration: () =>
+    request<{ status?: string; message?: string }>(
+      "/integrations/telegram/test",
+      {
+        method: "POST",
+      }
+    ),
+  disconnectTelegramIntegration: () =>
+    request<{ status?: string }>("/integrations/telegram", {
+      method: "DELETE",
+    }),
 };
