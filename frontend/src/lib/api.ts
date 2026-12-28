@@ -242,9 +242,46 @@ function writeLocalSchedules(items: ScheduledBilling[]): void {
   }
 }
 
+const AUTH_TOKEN_KEY = "kawaldeal_auth_token_v1";
+
+export function getAuthToken(): string | null {
+  try {
+    return localStorage.getItem(AUTH_TOKEN_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function setAuthToken(token: string): void {
+  try {
+    if (token) {
+      localStorage.setItem(AUTH_TOKEN_KEY, token);
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function clearAuthToken(): void {
+  try {
+    localStorage.removeItem(AUTH_TOKEN_KEY);
+  } catch {
+    // ignore storage errors
+  }
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const token = getAuthToken();
+  const authHeader: Record<string, string> = token
+    ? { Authorization: `Bearer ${token}` }
+    : {};
+
   const res = await fetch(`${API_BASE}${path}`, {
-    headers: { "Content-Type": "application/json", ...init?.headers },
+    headers: {
+      "Content-Type": "application/json",
+      ...authHeader,
+      ...init?.headers,
+    },
     ...init,
   });
   if (!res.ok) {
@@ -257,20 +294,51 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return res.json();
 }
 
-export interface DemoLoginResponse {
-  user: {
-    id: string;
-    name: string;
-    email: string;
-    business_name: string;
-  };
+export interface AuthUserDTO {
+  id: string;
+  name: string;
+  email: string;
+  business_name: string;
+}
+
+export interface AuthResponse {
+  token: string;
+  user: AuthUserDTO;
   demo_mode: boolean;
+}
+
+export interface MeResponse {
+  user: AuthUserDTO;
+  demo_mode: boolean;
+}
+
+export interface RegisterInput {
+  name: string;
+  business_name: string;
+  email: string;
+  password: string;
+}
+
+export interface LoginInput {
+  email: string;
+  password: string;
 }
 
 export const api = {
   health: () => request<HealthResponse>("/health"),
+  register: (input: RegisterInput) =>
+    request<AuthResponse>("/auth/register", {
+      method: "POST",
+      body: JSON.stringify(input),
+    }),
+  login: (input: LoginInput) =>
+    request<AuthResponse>("/auth/login", {
+      method: "POST",
+      body: JSON.stringify(input),
+    }),
+  getMe: () => request<MeResponse>("/auth/me"),
   demoLogin: () =>
-    request<DemoLoginResponse>("/auth/demo-login", {
+    request<AuthResponse>("/auth/demo-login", {
       method: "POST",
     }),
   dashboardSummary: () => request<DashboardSummary>("/dashboard/summary"),
@@ -288,7 +356,9 @@ export const api = {
     onDone: () => void,
     onError?: () => void
   ): EventSource => {
-    const es = new EventSource(`${API_BASE}/agent/runs/${runId}/stream`);
+    const token = getAuthToken();
+    const qs = token ? `?token=${encodeURIComponent(token)}` : "";
+    const es = new EventSource(`${API_BASE}/agent/runs/${runId}/stream${qs}`);
     let finished = false;
 
     es.addEventListener("step", (e) => {

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { toast } from "sonner";
 import {
+  AlertCircle,
   ArrowRight,
   Eye,
   EyeOff,
@@ -9,7 +10,7 @@ import {
   Sparkles,
   X,
 } from "lucide-react";
-import { api } from "@/lib/api";
+import { api, setAuthToken } from "@/lib/api";
 import { Button, SegmentedTabs } from "@/components/ui/primitives";
 
 export interface AuthUser {
@@ -40,10 +41,12 @@ export function AuthModal({
   const [password, setPassword] = useState("kawaldeal-demo");
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   useEffect(() => {
     if (open) {
       setMode(initialMode);
+      setErrorMsg(null);
     }
   }, [open, initialMode]);
 
@@ -58,8 +61,10 @@ export function AuthModal({
 
   const handleDemoLogin = async () => {
     setIsLoading(true);
+    setErrorMsg(null);
     try {
       const res = await api.demoLogin();
+      if (res.token) setAuthToken(res.token);
       toast.success("Masuk ke Demo Mode", {
         description: `Selamat datang, ${res.user.business_name}!`,
       });
@@ -92,8 +97,10 @@ export function AuthModal({
     provider: "Google" | "Facebook" | "Apple"
   ) => {
     setIsLoading(true);
+    setErrorMsg(null);
     try {
       const res = await api.demoLogin();
+      if (res.token) setAuthToken(res.token);
       toast.success(`Berhasil masuk dengan ${provider}`, {
         description: `Sesi aktif sebagai ${res.user.business_name} (Mode Demo).`,
       });
@@ -122,39 +129,77 @@ export function AuthModal({
     }
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setErrorMsg(null);
+
     if (!email.trim()) {
-      toast.error("Email wajib diisi.");
+      setErrorMsg("Email wajib diisi.");
+      return;
+    }
+    if (!password) {
+      setErrorMsg("Kata sandi wajib diisi.");
       return;
     }
     if (mode === "register" && !name.trim()) {
-      toast.error("Nama lengkap wajib diisi.");
+      setErrorMsg("Nama lengkap wajib diisi.");
       return;
     }
 
-    const displayBiz =
-      mode === "register" && businessName.trim()
-        ? businessName.trim()
-        : "KawalDeal Studio";
-    const displayName =
-      mode === "register" && name.trim() ? name.trim() : "Raka Pratama";
-
-    toast.success(
-      mode === "login" ? "Berhasil masuk" : "Akun berhasil dibuat",
-      {
-        description: `Sesi aktif sebagai ${displayBiz}.`,
+    setIsLoading(true);
+    try {
+      if (mode === "register") {
+        const res = await api.register({
+          name: name.trim(),
+          business_name: businessName.trim() || `${name.trim()} Studio`,
+          email: email.trim(),
+          password,
+        });
+        if (res.token) setAuthToken(res.token);
+        toast.success("Akun berhasil dibuat!", {
+          description: `Selamat datang, ${res.user.business_name}.`,
+        });
+        onAuthenticated(
+          {
+            name: res.user.name,
+            email: res.user.email,
+            businessName: res.user.business_name,
+          },
+          true
+        );
+      } else {
+        const res = await api.login({
+          email: email.trim(),
+          password,
+        });
+        if (res.token) setAuthToken(res.token);
+        toast.success("Berhasil masuk", {
+          description: `Sesi aktif sebagai ${res.user.business_name}.`,
+        });
+        onAuthenticated(
+          {
+            name: res.user.name,
+            email: res.user.email,
+            businessName: res.user.business_name,
+          },
+          false
+        );
       }
-    );
-
-    onAuthenticated(
-      {
-        name: displayName,
-        email: email.trim(),
-        businessName: displayBiz,
-      },
-      mode === "register"
-    );
+    } catch (err) {
+      const msg =
+        err instanceof Error
+          ? err.message
+          : mode === "register"
+          ? "Gagal mendaftarkan akun. Coba lagi."
+          : "Email atau kata sandi salah.";
+      setErrorMsg(msg);
+      toast.error(
+        mode === "register" ? "Pendaftaran gagal" : "Gagal masuk",
+        { description: msg }
+      );
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   return (
@@ -219,7 +264,14 @@ export function AuthModal({
             <div className="mt-5 flex justify-center">
               <SegmentedTabs
                 value={mode}
-                onChange={setMode}
+                onChange={(nextMode) => {
+                  setMode(nextMode);
+                  setErrorMsg(null);
+                  if (nextMode === "register" && email === "demo@kawaldeal.id") {
+                    setEmail("");
+                    setPassword("");
+                  }
+                }}
                 className="w-full justify-center"
                 options={[
                   { value: "login", label: "Masuk (Login)" },
@@ -368,12 +420,27 @@ export function AuthModal({
                   </div>
                 </div>
 
+                {errorMsg && (
+                  <div
+                    role="alert"
+                    className="flex items-start gap-2 rounded-lg border border-[#F6CFCF] bg-[#FEF2F2] px-3 py-2 text-xs text-[#B91C1C]"
+                  >
+                    <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                    <span>{errorMsg}</span>
+                  </div>
+                )}
+
                 <Button
                   type="submit"
                   variant="primary"
+                  disabled={isLoading}
                   className="mt-1 min-h-[40px] w-full"
                 >
-                  {mode === "login"
+                  {isLoading
+                    ? mode === "login"
+                      ? "Memeriksa..."
+                      : "Mendaftarkan..."
+                    : mode === "login"
                     ? "Masuk ke Dashboard"
                     : "Buat Akun & Lanjut"}
                 </Button>

@@ -389,8 +389,8 @@ const WORKFLOW_STEPS = [
 
 function WorkflowProgressBar({ currentStep }: { currentStep: number }) {
   return (
-    <div className="overflow-x-auto rounded-xl border border-[#ECE8E4] bg-white px-[18px] py-3">
-      <ol className="flex min-w-[520px] items-center justify-between gap-2">
+    <div className="rounded-xl border border-[#ECE8E4] bg-white px-4 py-3 sm:px-[18px]">
+      <ol className="grid grid-cols-2 gap-2.5 sm:flex sm:items-center sm:justify-between sm:gap-2">
         {WORKFLOW_STEPS.map((step, idx) => {
           const isDone = step.num < currentStep;
           const isCurrent = step.num === currentStep;
@@ -399,12 +399,12 @@ function WorkflowProgressBar({ currentStep }: { currentStep: number }) {
           return (
             <li
               key={step.num}
-              className="flex flex-1 items-center gap-2 last:flex-none"
+              className="flex items-center gap-2 sm:flex-1 sm:last:flex-none"
             >
-              <div className="flex items-center gap-2">
+              <div className="flex min-w-0 items-center gap-2">
                 <span
                   className={cn(
-                    "flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-full text-xs font-semibold tabular-nums",
+                    "flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-md text-xs font-semibold tabular-nums",
                     isDone && "bg-[#1D4ED8] text-white",
                     isApprovalCurrent &&
                       "border-[1.5px] border-[#B45309] bg-[#FFFBEB] text-[#B45309]",
@@ -420,7 +420,7 @@ function WorkflowProgressBar({ currentStep }: { currentStep: number }) {
                 </span>
                 <span
                   className={cn(
-                    "text-[13px] whitespace-nowrap",
+                    "truncate text-[13px]",
                     isCurrent || isDone
                       ? "font-semibold text-[#1C1917]"
                       : "font-medium text-[#6B645E]"
@@ -433,7 +433,7 @@ function WorkflowProgressBar({ currentStep }: { currentStep: number }) {
               {idx < WORKFLOW_STEPS.length - 1 && (
                 <div
                   className={cn(
-                    "mx-2 h-[2px] flex-1 rounded-full",
+                    "mx-2 hidden h-[2px] flex-1 sm:block",
                     step.num < currentStep ? "bg-[#1D4ED8]" : "bg-[#DAD5CF]"
                   )}
                 />

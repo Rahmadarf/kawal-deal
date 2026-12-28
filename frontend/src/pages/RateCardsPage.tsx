@@ -371,8 +371,61 @@ export function RateCardsPage() {
             }
           />
         ) : (
-          <div className="overflow-x-auto rounded-xl border border-[#ECE8E4] bg-white">
-            <table className="w-full min-w-[680px] border-collapse text-left text-sm">
+          <>
+            {/* Mobile Rate Card List (< md) */}
+            <div className="space-y-3 md:hidden">
+              {filteredRates.map((rc) => (
+                <article
+                  key={`m-${rc.id}`}
+                  className="rounded-xl border border-[#ECE8E4] bg-white p-4"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="text-sm font-semibold text-[#1C1917]">
+                        {rc.service_name}
+                      </div>
+                      <div className="text-xs text-[#6B645E]">
+                        {formatUnitLabel(rc.unit)}
+                      </div>
+                    </div>
+                    <div className="font-display shrink-0 text-base font-bold text-[#1C1917] tabular-nums">
+                      {formatIDR(rc.rate_idr)}
+                    </div>
+                  </div>
+                  {rc.description && (
+                    <p className="mt-2 text-xs leading-relaxed text-[#6B645E]">
+                      {rc.description}
+                    </p>
+                  )}
+                  <div className="mt-3 flex justify-end border-t border-[#ECE8E4] pt-2.5">
+                    {confirmDeleteId === rc.id ? (
+                      <button
+                        type="button"
+                        disabled={deleteMutation.isPending}
+                        onClick={() => handleDeleteClick(rc.id)}
+                        className="inline-flex h-7 items-center rounded-md border border-[#F6CFCF] bg-[#FEF2F2] px-2.5 text-xs font-semibold text-[#B91C1C]"
+                      >
+                        Hapus?
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={deleteMutation.isPending}
+                        onClick={() => handleDeleteClick(rc.id)}
+                        className="inline-flex items-center gap-1 rounded-md border border-[#ECE8E4] px-2.5 py-1 text-xs font-semibold text-[#6B645E] hover:bg-[#FEF2F2] hover:text-[#B91C1C]"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                        Hapus
+                      </button>
+                    )}
+                  </div>
+                </article>
+              ))}
+            </div>
+
+            {/* Desktop Rate Card Table (md+) */}
+            <div className="hidden overflow-hidden rounded-xl border border-[#ECE8E4] bg-white md:block">
+              <table className="w-full border-collapse text-left text-sm">
               <thead>
                 <tr className="border-b border-[#ECE8E4] bg-[#F5F3F0] text-xs font-semibold text-[#6B645E]">
                   <th className="w-[28%] px-4 py-2.5">Layanan</th>
@@ -424,7 +477,8 @@ export function RateCardsPage() {
                 ))}
               </tbody>
             </table>
-          </div>
+            </div>
+          </>
         )
       ) : filteredClients.length === 0 ? (
         <EmptyState
@@ -432,8 +486,59 @@ export function RateCardsPage() {
           description="Klien akan muncul otomatis setelah ada proyek atau invoice yang terdaftar."
         />
       ) : (
-        <div className="overflow-x-auto rounded-xl border border-[#ECE8E4] bg-white">
-          <table className="w-full min-w-[700px] border-collapse text-left text-sm">
+        <>
+          {/* Mobile Client List (< md) */}
+          <div className="space-y-3 md:hidden">
+            {filteredClients.map((c) => (
+              <article
+                key={`m-${c.id}`}
+                className="rounded-xl border border-[#ECE8E4] bg-white p-4"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#EFF6FF] text-xs font-semibold text-[#1D4ED8]">
+                      {getInitials(c.name)}
+                    </span>
+                    <div className="min-w-0">
+                      <div className="truncate text-sm font-semibold text-[#1C1917]">
+                        {c.name}
+                      </div>
+                      <div className="truncate text-xs text-[#6B645E]">
+                        {c.email}
+                      </div>
+                    </div>
+                  </div>
+                  <span className="shrink-0 text-xs font-medium text-[#6B645E] tabular-nums">
+                    {c.projectCount} proyek
+                  </span>
+                </div>
+
+                <div className="mt-3 flex items-end justify-between gap-2 border-t border-[#ECE8E4] pt-2.5 text-xs">
+                  <div>
+                    <div className="text-[#6B645E]">WhatsApp</div>
+                    <div className="mt-0.5 font-medium text-[#1C1917] tabular-nums">
+                      {formatPhoneID(c.phone)}
+                    </div>
+                  </div>
+                  <div className="text-right">
+                    <div className="text-[#6B645E]">Tagihan terbuka</div>
+                    <div
+                      className={cn(
+                        "font-display mt-0.5 text-sm font-bold tabular-nums",
+                        c.hasOverdue ? "text-[#B91C1C]" : "text-[#1C1917]"
+                      )}
+                    >
+                      {formatIDR(c.openAmount)}
+                    </div>
+                  </div>
+                </div>
+              </article>
+            ))}
+          </div>
+
+          {/* Desktop Client Table (md+) */}
+          <div className="hidden overflow-hidden rounded-xl border border-[#ECE8E4] bg-white md:block">
+            <table className="w-full border-collapse text-left text-sm">
             <thead>
               <tr className="border-b border-[#ECE8E4] bg-[#F5F3F0] text-xs font-semibold text-[#6B645E]">
                 <th className="px-4 py-2.5">Nama</th>
@@ -448,7 +553,7 @@ export function RateCardsPage() {
                 <tr key={c.id} className="hover:bg-[#F5F3F0]/50">
                   <td className="px-4 py-3">
                     <div className="flex items-center gap-2.5">
-                      <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#EFF6FF] text-xs font-semibold text-[#1D4ED8]">
+                      <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#EFF6FF] text-xs font-semibold text-[#1D4ED8]">
                         {getInitials(c.name)}
                       </span>
                       <span className="font-medium text-[#1C1917]">
@@ -482,7 +587,8 @@ export function RateCardsPage() {
               ))}
             </tbody>
           </table>
-        </div>
+          </div>
+        </>
       )}
     </div>
   );
