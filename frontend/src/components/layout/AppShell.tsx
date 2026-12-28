@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import type { HealthResponse } from "@/lib/api";
 import { cn, getInitials } from "@/lib/utils";
+import { Button } from "@/components/ui/primitives";
 
 export type NavPage =
   | "command-center"
@@ -121,6 +122,7 @@ export function AppShell({
 }: AppShellProps) {
   const [healthOpen, setHealthOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
   const [sidebarWidth, setSidebarWidth] = useState(DEFAULT_WIDTH);
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [isResizing, setIsResizing] = useState(false);
@@ -149,13 +151,16 @@ export function AppShell({
   }, [healthOpen]);
 
   useEffect(() => {
-    if (!mobileMenuOpen) return;
+    if (!mobileMenuOpen && !logoutConfirmOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setMobileMenuOpen(false);
+      if (e.key === "Escape") {
+        setMobileMenuOpen(false);
+        setLogoutConfirmOpen(false);
+      }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [mobileMenuOpen]);
+  }, [mobileMenuOpen, logoutConfirmOpen]);
 
   useEffect(() => {
     if (!isResizing) return;
@@ -252,7 +257,7 @@ export function AppShell({
           </div>
           <button
             type="button"
-            onClick={onLogout}
+            onClick={() => setLogoutConfirmOpen(true)}
             title="Keluar"
             aria-label="Keluar"
             className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#ECE8E4] text-[#6B645E] hover:bg-[#FEF2F2] hover:text-[#B91C1C]"
@@ -453,7 +458,7 @@ export function AppShell({
             <motion.button
               layout
               type="button"
-              onClick={onLogout}
+              onClick={() => setLogoutConfirmOpen(true)}
               whileHover={{ scale: 1.06 }}
               whileTap={{ scale: 0.94 }}
               title="Keluar (Log out)"
@@ -721,6 +726,78 @@ export function AppShell({
           </motion.button>
         </div>
       </div>
+
+      {/* Logout Confirmation Modal */}
+      <AnimatePresence>
+        {logoutConfirmOpen && (
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="logout-confirm-title"
+            className="fixed inset-0 z-50 flex items-center justify-center p-4"
+          >
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.16 }}
+              onClick={() => setLogoutConfirmOpen(false)}
+              className="absolute inset-0 bg-[#1C1917]/35 backdrop-blur-[2px]"
+            />
+
+            <motion.div
+              initial={{ opacity: 0, scale: 0.96, y: 8 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.96, y: 6 }}
+              transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+              className="relative z-10 w-full max-w-[380px] rounded-2xl border border-[#ECE8E4] bg-white p-5 shadow-[0_24px_64px_rgba(28,25,23,0.18)]"
+            >
+              <div className="flex items-start gap-3">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#FEF2F2] text-[#B91C1C]">
+                  <LogOut className="h-5 w-5" />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <h2
+                    id="logout-confirm-title"
+                    className="font-display text-base font-bold text-[#1C1917]"
+                  >
+                    Keluar dari akun?
+                  </h2>
+                  <p className="mt-1 text-[13px] leading-relaxed text-[#6B645E]">
+                    Kamu akan keluar dari sesi{" "}
+                    <strong className="font-semibold text-[#1C1917]">
+                      {userName}
+                    </strong>{" "}
+                    ({userEmail}) dan kembali ke halaman utama.
+                  </p>
+                </div>
+              </div>
+
+              <div className="mt-5 flex items-center justify-end gap-2 border-t border-[#ECE8E4] pt-4">
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => setLogoutConfirmOpen(false)}
+                >
+                  Batal
+                </Button>
+                <Button
+                  size="sm"
+                  variant="danger-outline"
+                  onClick={() => {
+                    setLogoutConfirmOpen(false);
+                    onLogout();
+                  }}
+                  className="border-[#B91C1C] bg-[#B91C1C] text-white hover:border-[#991B1B] hover:bg-[#991B1B] hover:text-white"
+                >
+                  <LogOut className="h-3.5 w-3.5" />
+                  Ya, keluar
+                </Button>
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }
