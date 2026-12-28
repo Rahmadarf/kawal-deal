@@ -187,7 +187,10 @@ function KawalDealWorkspace({
 function RootRouter() {
   const [user, setUser] = useState<AuthUser | null>(() => readSessionUser());
   const [onboardingProfile, setOnboardingProfile] =
-    useState<OnboardingProfile | null>(() => readOnboardingProfile());
+    useState<OnboardingProfile | null>(() => {
+      const initial = readSessionUser();
+      return initial ? readOnboardingProfile(initial.email) : null;
+    });
   const [screen, setScreen] = useState<AppScreen>(() =>
     readSessionUser() ? "dashboard" : "landing"
   );
@@ -215,6 +218,7 @@ function RootRouter() {
           // ignore
         }
         setUser(verifiedUser);
+        setOnboardingProfile(readOnboardingProfile(verifiedUser.email));
         setScreen((prev) => (prev === "landing" ? "dashboard" : prev));
       })
       .catch((err) => {
@@ -228,6 +232,7 @@ function RootRouter() {
           }
           queryClient.clear();
           setUser(null);
+          setOnboardingProfile(null);
           setScreen("landing");
         }
       });
@@ -245,7 +250,7 @@ function RootRouter() {
     }
     setUser(nextUser);
     setAuthModalOpen(false);
-    const existingProfile = readOnboardingProfile();
+    const existingProfile = readOnboardingProfile(nextUser.email);
     setOnboardingProfile(existingProfile);
     // Demo & Login go straight to Dashboard; Onboarding shows for new sign-ups
     setScreen(isNewAccount ? "onboarding" : "dashboard");
@@ -287,6 +292,7 @@ function RootRouter() {
     }
     queryClient.clear();
     setUser(null);
+    setOnboardingProfile(null);
     setScreen("landing");
     toast.info("Kamu telah keluar dari sesi", {
       description: "Token dan cache akun telah dibersihkan.",
@@ -297,6 +303,7 @@ function RootRouter() {
     return (
       <OnboardingPage
         userName={user.businessName}
+        userEmail={user.email}
         onComplete={(profile) => {
           setOnboardingProfile(profile);
           queryClient.invalidateQueries({ queryKey: ["rate-cards"] });
