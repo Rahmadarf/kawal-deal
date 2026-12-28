@@ -1,5 +1,6 @@
-const API_BASE =
-  import.meta.env.VITE_API_BASE_URL || "http://localhost:8080/api";
+const API_BASE = (
+  import.meta.env.VITE_API_BASE_URL || "http://localhost:8080/api"
+).replace(/\/+$/, "");
 
 export class ApiError extends Error {
   status: number;
@@ -221,11 +222,28 @@ export interface TelegramPairCodeResponse {
   bot_username: string;
 }
 
-const LOCAL_SCHEDULES_KEY = "kawaldeal_scheduled_billings_v1";
+const LOCAL_SCHEDULES_PREFIX = "kawaldeal_scheduled_billings_v1";
+const SESSION_USER_KEY = "kawaldeal_session_user_v1";
+const GITHUB_OAUTH_STATE_KEY = "kawaldeal_github_oauth_state_v1";
+
+function getLocalSchedulesKey(): string {
+  try {
+    const raw = sessionStorage.getItem(SESSION_USER_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as { email?: string };
+      if (parsed?.email) {
+        return `${LOCAL_SCHEDULES_PREFIX}:${parsed.email.trim().toLowerCase()}`;
+      }
+    }
+  } catch {
+    // ignore storage read error
+  }
+  return LOCAL_SCHEDULES_PREFIX;
+}
 
 function readLocalSchedules(): ScheduledBilling[] {
   try {
-    const raw = localStorage.getItem(LOCAL_SCHEDULES_KEY);
+    const raw = localStorage.getItem(getLocalSchedulesKey());
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     return Array.isArray(parsed) ? (parsed as ScheduledBilling[]) : [];
@@ -236,10 +254,52 @@ function readLocalSchedules(): ScheduledBilling[] {
 
 function writeLocalSchedules(items: ScheduledBilling[]): void {
   try {
-    localStorage.setItem(LOCAL_SCHEDULES_KEY, JSON.stringify(items));
+    localStorage.setItem(getLocalSchedulesKey(), JSON.stringify(items));
   } catch {
     // ignore storage quota errors
   }
+}
+
+export function createGitHubOAuthState(): string {
+  const bytes = new Uint8Array(16);
+  if (typeof crypto !== "undefined" && crypto.getRandomValues) {
+    crypto.getRandomValues(bytes);
+  } else {
+    for (let i = 0; i < bytes.length; i++) {
+      bytes[i] = Math.floor(Math.random() * 256);
+    }
+  }
+  const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+  const state = `github_oauth:${hex}`;
+  try {
+    sessionStorage.setItem(GITHUB_OAUTH_STATE_KEY, state);
+  } catch {
+    // ignore storage errors
+  }
+  return state;
+}
+
+export function verifyAndConsumeGitHubOAuthState(receivedState: string | null): boolean {
+  if (!receivedState || !receivedState.startsWith("github_oauth:")) {
+    return false;
+  }
+  try {
+    const expected = sessionStorage.getItem(GITHUB_OAUTH_STATE_KEY);
+    sessionStorage.removeItem(GITHUB_OAUTH_STATE_KEY);
+    return Boolean(expected && expected === receivedState);
+  } catch {
+    return false;
+  }
+}
+
+type UnauthorizedListener = () => void;
+const unauthorizedListeners = new Set<UnauthorizedListener>();
+
+export function onUnauthorized(listener: UnauthorizedListener): () => void {
+  unauthorizedListeners.add(listener);
+  return () => {
+    unauthorizedListeners.delete(listener);
+  };
 }
 
 const AUTH_TOKEN_KEY = "kawaldeal_auth_token_v1";
@@ -286,6 +346,9 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({ error: res.statusText }));
+    if (res.status === 401 && token && !path.startsWith("/auth/")) {
+      unauthorizedListeners.forEach((cb) => cb());
+    }
     throw new ApiError(
       err.error || `Permintaan gagal (${res.status})`,
       res.status

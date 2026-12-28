@@ -11,7 +11,9 @@ import {
   ApiError,
   clearAuthToken,
   getAuthToken,
+  onUnauthorized,
   setAuthToken,
+  verifyAndConsumeGitHubOAuthState,
   type Invoice,
 } from "@/lib/api";
 import { AppShell, type NavPage } from "@/components/layout/AppShell";
@@ -291,16 +293,26 @@ function RootRouter() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Handle GitHub OAuth redirect callback (?code=...&state=github_oauth)
+  // Handle GitHub OAuth redirect callback (?code=...&state=github_oauth:<nonce>)
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const code = params.get("code");
     const state = params.get("state");
-    if (!code || state !== "github_oauth" || githubHandledRef.current) return;
+    if (!code || !state?.startsWith("github_oauth") || githubHandledRef.current) {
+      return;
+    }
 
     githubHandledRef.current = true;
     const redirectUri = `${window.location.origin}/`;
     window.history.replaceState({}, document.title, window.location.pathname);
+
+    if (!verifyAndConsumeGitHubOAuthState(state)) {
+      toast.error("Verifikasi sesi GitHub tidak valid", {
+        description:
+          "Silakan ulangi tombol Masuk dengan GitHub untuk keamanan akun.",
+      });
+      return;
+    }
 
     const toastId = toast.loading("Memverifikasi akun GitHub...");
     api
@@ -335,6 +347,25 @@ function RootRouter() {
         });
       });
     // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Listen for mid-session 401 Unauthorized responses
+  useEffect(() => {
+    return onUnauthorized(() => {
+      clearAuthToken();
+      try {
+        sessionStorage.removeItem(SESSION_KEY);
+      } catch {
+        // ignore
+      }
+      queryClient.clear();
+      setUser(null);
+      setOnboardingProfile(null);
+      setScreen("landing");
+      toast.warning("Sesi login kamu telah berakhir", {
+        description: "Silakan masuk kembali untuk melanjutkan.",
+      });
+    });
   }, []);
 
   // Verify active JWT session via /api/auth/me on initial mount
