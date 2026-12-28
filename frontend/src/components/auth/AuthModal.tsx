@@ -47,6 +47,13 @@ export function AuthModal({
     if (open) {
       setMode(initialMode);
       setErrorMsg(null);
+      if (initialMode === "register") {
+        setEmail("");
+        setPassword("");
+      } else {
+        setEmail("demo@kawaldeal.id");
+        setPassword("kawaldeal-demo");
+      }
     }
   }, [open, initialMode]);
 
