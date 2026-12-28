@@ -18,6 +18,7 @@ import {
   ApiError,
   type ApprovalExecutionResult,
   type ApprovalRequest,
+  type ProjectWithDetails,
 } from "@/lib/api";
 import {
   cn,
@@ -50,6 +51,7 @@ interface ApprovalInboxCardProps {
   pendingApprovals: ApprovalRequest[];
   executedApprovals: ApprovalRequest[];
   rejectedApprovals: ApprovalRequest[];
+  projects?: ProjectWithDetails[];
   isLoading: boolean;
   onApprove: (
     req: ApprovalRequest,
@@ -64,6 +66,7 @@ export function ApprovalInboxCard({
   pendingApprovals,
   executedApprovals,
   rejectedApprovals,
+  projects = [],
   isLoading,
   onApprove,
   onReject,
@@ -178,6 +181,7 @@ export function ApprovalInboxCard({
               <PendingApprovalEditor
                 key={req.id}
                 req={req}
+                projects={projects}
                 onApprove={async (editedPayload, note) => {
                   const res = await onApprove(req, editedPayload, note);
                   setLastExecuted({ req, payload: editedPayload, result: res });
@@ -196,10 +200,12 @@ export function ApprovalInboxCard({
 
 function PendingApprovalEditor({
   req,
+  projects,
   onApprove,
   onReject,
 }: {
   req: ApprovalRequest;
+  projects: ProjectWithDetails[];
   onApprove: (
     editedPayload: Record<string, unknown>,
     decisionNote?: string
@@ -315,8 +321,22 @@ function PendingApprovalEditor({
     }
   };
 
-  const clientName = String(draft.client_name ?? "Klien");
+  const clientName = String(draft.client_name ?? "");
   const projectTitle = String(draft.project_title ?? "");
+
+  const handleSelectExistingProject = (projectId: string) => {
+    const selected = projects.find((p) => p.id === projectId);
+    if (!selected) return;
+    setDraft((prev) => ({
+      ...prev,
+      client_name: selected.client_name,
+      project_title: selected.title,
+      ...(selected.client_email ? { client_email: selected.client_email } : {}),
+    }));
+    toast.success(`Klien diganti ke ${selected.client_name}`, {
+      description: `Proyek "${selected.title}" & email tujuan ikut diperbarui.`,
+    });
+  };
   const clientEmail = String(draft.client_email ?? "");
   const clientPhone = String(draft.client_phone ?? "");
   const emailSubject = String(draft.email_subject ?? "");
@@ -373,16 +393,44 @@ function PendingApprovalEditor({
 
       {/* Client & Editable Amount Strip */}
       <div className="mt-4 grid gap-3 rounded-lg bg-[#F5F3F0] p-3.5 sm:grid-cols-2 xl:grid-cols-4">
-        <div className="min-w-0">
-          <div className="text-xs font-medium text-[#6B645E]">Klien</div>
-          <div className="mt-1 truncate text-sm font-semibold text-[#1C1917]">
-            {clientName}
+        <div className="min-w-0 space-y-1.5">
+          <div className="flex items-center justify-between gap-2">
+            <label className="text-xs font-medium text-[#6B645E]">Klien</label>
+            {projects.length > 0 && (
+              <select
+                aria-label="Pilih klien dari daftar proyek"
+                defaultValue=""
+                onChange={(e) => {
+                  if (e.target.value) {
+                    handleSelectExistingProject(e.target.value);
+                    e.target.value = "";
+                  }
+                }}
+                className="max-w-[130px] cursor-pointer truncate rounded border border-[#E5E0DA] bg-white px-1.5 py-0.5 text-[11px] font-medium text-[#1D4ED8] focus:border-[#1D4ED8] focus:outline-none"
+              >
+                <option value="">Pilih klien...</option>
+                {projects.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.client_name} — {p.title}
+                  </option>
+                ))}
+              </select>
+            )}
           </div>
-          {projectTitle && (
-            <div className="truncate text-xs text-[#6B645E]">
-              {projectTitle}
-            </div>
-          )}
+          <input
+            type="text"
+            value={clientName}
+            onChange={(e) => updateField("client_name", e.target.value)}
+            placeholder="Nama klien"
+            className="h-8 w-full rounded-md border border-[#E5E0DA] bg-white px-2.5 text-sm font-semibold text-[#1C1917] focus:border-[#1D4ED8] focus:outline-none"
+          />
+          <input
+            type="text"
+            value={projectTitle}
+            onChange={(e) => updateField("project_title", e.target.value)}
+            placeholder="Nama proyek (opsional)"
+            className="h-7 w-full rounded-md border border-[#E5E0DA] bg-white px-2.5 text-xs text-[#6B645E] focus:border-[#1D4ED8] focus:text-[#1C1917] focus:outline-none"
+          />
         </div>
 
         {/* Quotation Split Items */}

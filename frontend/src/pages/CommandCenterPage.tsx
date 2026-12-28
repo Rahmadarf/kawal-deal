@@ -84,6 +84,11 @@ export function CommandCenterPage({
     }
   );
 
+  const { data: projects = [] } = useQuery({
+    queryKey: ["projects"],
+    queryFn: api.listProjects,
+  });
+
   const invalidateAll = () => {
     queryClient.invalidateQueries({ queryKey: ["approvals"] });
     queryClient.invalidateQueries({ queryKey: ["dashboard-summary"] });
@@ -301,6 +306,7 @@ export function CommandCenterPage({
             pendingApprovals={pendingApprovals}
             executedApprovals={executedApprovals}
             rejectedApprovals={rejectedApprovals}
+            projects={projects}
             isLoading={loadingPending || loadingExecuted || loadingRejected}
             onApprove={handleApprove}
             onReject={handleReject}
