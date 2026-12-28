@@ -1,7 +1,8 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { motion } from "framer-motion";
-import { Plus, Search } from "lucide-react";
+import { AnimatePresence, motion } from "framer-motion";
+import { Plus, Search, Sparkles, X } from "lucide-react";
+import { toast } from "sonner";
 import { api, type ProjectWithDetails } from "@/lib/api";
 import {
   formatDateID,
@@ -11,6 +12,7 @@ import {
 import {
   Button,
   CardSkeleton,
+  CurrencyInput,
   EmptyState,
   ErrorState,
   SegmentedTabs,
@@ -20,13 +22,21 @@ import {
 
 type ProjectFilter = "all" | "draft" | "active" | "completed";
 
+const TERMIN_SCHEMES = [
+  "2 milestone (DP 40%, Pelunasan 60%)",
+  "2 milestone (DP 50%, Pelunasan 50%)",
+  "1 milestone (100% Lunas di Depan)",
+  "3 milestone (DP 30%, Progress 40%, Pelunasan 30%)",
+];
+
 interface ProjectsPageProps {
-  onStartNewBrief: () => void;
+  onCreateClientBrief: (prompt: string) => void;
 }
 
-export function ProjectsPage({ onStartNewBrief }: ProjectsPageProps) {
+export function ProjectsPage({ onCreateClientBrief }: ProjectsPageProps) {
   const [filter, setFilter] = useState<ProjectFilter>("all");
   const [searchQuery, setSearchQuery] = useState("");
+  const [modalOpen, setModalOpen] = useState(false);
   const {
     data: projects = [],
     isLoading,
@@ -77,9 +87,9 @@ export function ProjectsPage({ onStartNewBrief }: ProjectsPageProps) {
         <h1 className="text-[26px] font-semibold leading-tight tracking-[-0.01em] text-[#1C1917]">
           Proyek &amp; Termin
         </h1>
-        <Button variant="primary" onClick={onStartNewBrief}>
+        <Button variant="primary" onClick={() => setModalOpen(true)}>
           <Plus className="h-4 w-4" />
-          Proyek baru dari brief
+          Klien &amp; Proyek Baru
         </Button>
       </div>
 
@@ -125,8 +135,9 @@ export function ProjectsPage({ onStartNewBrief }: ProjectsPageProps) {
           }
           description="Gunakan AI Agent di Command Center untuk memecah brief klien menjadi proyek dan jadwal termin secara otomatis."
           action={
-            <Button variant="primary" size="sm" onClick={onStartNewBrief}>
-              Proyek baru dari brief
+            <Button variant="primary" size="sm" onClick={() => setModalOpen(true)}>
+              <Plus className="h-4 w-4" />
+              Klien &amp; Proyek Baru
             </Button>
           }
         />
@@ -137,7 +148,241 @@ export function ProjectsPage({ onStartNewBrief }: ProjectsPageProps) {
           ))}
         </div>
       )}
+
+      <NewClientProjectModal
+        open={modalOpen}
+        onClose={() => setModalOpen(false)}
+        onSubmit={(prompt) => {
+          setModalOpen(false);
+          onCreateClientBrief(prompt);
+          toast.success("Brief klien baru siap dijalankan", {
+            description:
+              "Klik tombol Jalankan agen di panel kanan untuk mendaftarkan klien & membuat quotation.",
+          });
+        }}
+      />
     </div>
+  );
+}
+
+function NewClientProjectModal({
+  open,
+  onClose,
+  onSubmit,
+}: {
+  open: boolean;
+  onClose: () => void;
+  onSubmit: (prompt: string) => void;
+}) {
+  const [clientName, setClientName] = useState("");
+  const [clientEmail, setClientEmail] = useState("");
+  const [clientPhone, setClientPhone] = useState("");
+  const [projectTitle, setProjectTitle] = useState("");
+  const [amountIDR, setAmountIDR] = useState<number>(0);
+  const [terminScheme, setTerminScheme] = useState(TERMIN_SCHEMES[0]);
+  const [notes, setNotes] = useState("");
+
+  useEffect(() => {
+    if (!open) return;
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", handleKey);
+    return () => window.removeEventListener("keydown", handleKey);
+  }, [open, onClose]);
+
+  const canSubmit =
+    clientName.trim().length > 0 &&
+    clientEmail.trim().length > 0 &&
+    projectTitle.trim().length > 0;
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!canSubmit) return;
+
+    const contactParts = [clientEmail.trim()];
+    if (clientPhone.trim()) {
+      contactParts.push(`WA ${clientPhone.trim()}`);
+    }
+    const priceClause =
+      amountIDR > 0
+        ? `dengan estimasi total ${formatIDR(amountIDR)}`
+        : "sesuai rate card saya";
+    const notesClause = notes.trim() ? ` Catatan tambahan: ${notes.trim()}.` : "";
+
+    const prompt = `Klien baru: ${clientName.trim()} (${contactParts.join(", ")}) butuh pengerjaan proyek ${projectTitle.trim()} ${priceClause}. Pecah menjadi ${terminScheme}, lalu siapkan quotation untuk dikirim ke email dan WhatsApp klien.${notesClause}`;
+
+    onSubmit(prompt);
+    setClientName("");
+    setClientEmail("");
+    setClientPhone("");
+    setProjectTitle("");
+    setAmountIDR(0);
+    setTerminScheme(TERMIN_SCHEMES[0]);
+    setNotes("");
+  };
+
+  return (
+    <AnimatePresence>
+      {open && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="new-client-project-title"
+        >
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.16 }}
+            onClick={onClose}
+            className="fixed inset-0 bg-[#1C1917]/40 backdrop-blur-[2px]"
+          />
+          <motion.div
+            initial={{ opacity: 0, scale: 0.96, y: 8 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.97, y: 6 }}
+            transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+            className="relative z-10 w-full max-w-[520px] rounded-2xl border border-[#ECE8E4] bg-white p-5 shadow-2xl sm:p-6"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h2
+                  id="new-client-project-title"
+                  className="text-lg font-semibold text-[#1C1917]"
+                >
+                  Tambah Klien &amp; Proyek Baru
+                </h2>
+                <p className="mt-0.5 text-xs text-[#6B645E]">
+                  Isi data klien di bawah ini. AI Agent akan mendaftarkan proyek,
+                  memecah termin, dan menyiapkan quotation otomatis.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={onClose}
+                aria-label="Tutup modal"
+                className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg text-[#6B645E] transition-colors hover:bg-[#F5F3F0] hover:text-[#1C1917]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSubmit} className="mt-4 space-y-3.5">
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="block text-xs font-medium text-[#1C1917]">
+                    Nama Klien <span className="text-[#B91C1C]">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={clientName}
+                    onChange={(e) => setClientName(e.target.value)}
+                    placeholder="cth. Rina Putri"
+                    className="kd-input mt-1 h-9 w-full px-3 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-[#1C1917]">
+                    Email Klien <span className="text-[#B91C1C]">*</span>
+                  </label>
+                  <input
+                    type="email"
+                    required
+                    value={clientEmail}
+                    onChange={(e) => setClientEmail(e.target.value)}
+                    placeholder="cth. rina@studio.id"
+                    className="kd-input mt-1 h-9 w-full px-3 text-sm"
+                  />
+                </div>
+              </div>
+
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="block text-xs font-medium text-[#1C1917]">
+                    Nomor WhatsApp
+                  </label>
+                  <input
+                    type="tel"
+                    value={clientPhone}
+                    onChange={(e) => setClientPhone(e.target.value)}
+                    placeholder="cth. 6281234567890"
+                    className="kd-input mt-1 h-9 w-full px-3 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-[#1C1917]">
+                    Estimasi Nominal (opsional)
+                  </label>
+                  <CurrencyInput
+                    value={amountIDR}
+                    onChange={setAmountIDR}
+                    ariaLabel="Estimasi nominal proyek"
+                    className="mt-1 h-9"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-[#1C1917]">
+                  Nama Proyek / Jasa <span className="text-[#B91C1C]">*</span>
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={projectTitle}
+                  onChange={(e) => setProjectTitle(e.target.value)}
+                  placeholder="cth. Website Company Profile & Booking"
+                  className="kd-input mt-1 h-9 w-full px-3 text-sm"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-[#1C1917]">
+                  Skema Pembagian Termin
+                </label>
+                <select
+                  value={terminScheme}
+                  onChange={(e) => setTerminScheme(e.target.value)}
+                  className="kd-input mt-1 h-9 w-full px-3 text-sm"
+                >
+                  {TERMIN_SCHEMES.map((scheme) => (
+                    <option key={scheme} value={scheme}>
+                      {scheme}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-[#1C1917]">
+                  Tenggat / Catatan Singkat (opsional)
+                </label>
+                <input
+                  type="text"
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                  placeholder="cth. Tenggat 2 minggu, termasuk integrasi Midtrans"
+                  className="kd-input mt-1 h-9 w-full px-3 text-sm"
+                />
+              </div>
+
+              <div className="flex flex-wrap items-center justify-end gap-2 border-t border-[#ECE8E4] pt-4">
+                <Button type="button" variant="secondary" onClick={onClose}>
+                  Batal
+                </Button>
+                <Button type="submit" variant="primary" disabled={!canSubmit}>
+                  <Sparkles className="h-3.5 w-3.5" />
+                  Siapkan di Command Center
+                </Button>
+              </div>
+            </form>
+          </motion.div>
+        </div>
+      )}
+    </AnimatePresence>
   );
 }
 

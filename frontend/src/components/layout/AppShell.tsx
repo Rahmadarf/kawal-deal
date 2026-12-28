@@ -6,6 +6,7 @@ import {
   Briefcase,
   CalendarClock,
   ChevronDown,
+  Command,
   LayoutGrid,
   LogOut,
   Plus,
@@ -16,6 +17,7 @@ import {
 } from "lucide-react";
 import type { HealthResponse } from "@/lib/api";
 import { cn, getInitials } from "@/lib/utils";
+import { Button } from "@/components/ui/primitives";
 
 export type NavPage =
   | "command-center"
@@ -102,7 +104,9 @@ interface AppShellProps {
   healthError?: boolean;
   userName?: string;
   userEmail?: string;
+  onOpenCommandPalette?: () => void;
   onOpenGuide?: () => void;
+  onOpenProfile?: () => void;
   onLogout: () => void;
   children: ReactNode;
 }
@@ -115,12 +119,15 @@ export function AppShell({
   healthError,
   userName = "KawalDeal Studio",
   userEmail = "demo@kawaldeal.id",
+  onOpenCommandPalette,
   onOpenGuide,
+  onOpenProfile,
   onLogout,
   children,
 }: AppShellProps) {
   const [healthOpen, setHealthOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
   const [sidebarWidth, setSidebarWidth] = useState(DEFAULT_WIDTH);
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [isResizing, setIsResizing] = useState(false);
@@ -149,13 +156,16 @@ export function AppShell({
   }, [healthOpen]);
 
   useEffect(() => {
-    if (!mobileMenuOpen) return;
+    if (!mobileMenuOpen && !logoutConfirmOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setMobileMenuOpen(false);
+      if (e.key === "Escape") {
+        setMobileMenuOpen(false);
+        setLogoutConfirmOpen(false);
+      }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [mobileMenuOpen]);
+  }, [mobileMenuOpen, logoutConfirmOpen]);
 
   useEffect(() => {
     if (!isResizing) return;
@@ -244,15 +254,18 @@ export function AppShell({
           </span>
         </button>
         <div className="flex items-center gap-2">
-          <div
-            className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#1D4ED8] text-xs font-semibold text-white"
-            title={userName}
-          >
-            {userInitials}
-          </div>
           <button
             type="button"
-            onClick={onLogout}
+            onClick={onOpenProfile}
+            className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg bg-[#1D4ED8] text-xs font-semibold text-white transition-colors hover:bg-[#1E40AF]"
+            title={`Edit Profil — ${userName}`}
+            aria-label="Edit Profil dan Akun"
+          >
+            {userInitials}
+          </button>
+          <button
+            type="button"
+            onClick={() => setLogoutConfirmOpen(true)}
             title="Keluar"
             aria-label="Keluar"
             className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#ECE8E4] text-[#6B645E] hover:bg-[#FEF2F2] hover:text-[#B91C1C]"
@@ -420,12 +433,20 @@ export function AppShell({
               isCollapsed ? "flex-col justify-center" : "justify-between px-1"
             )}
           >
-            <div className="flex min-w-0 items-center gap-2.5">
+            <button
+              type="button"
+              onClick={onOpenProfile}
+              title="Edit Profil & Akun Bisnis"
+              className={cn(
+                "group flex min-w-0 cursor-pointer items-center gap-2.5 rounded-lg p-1 text-left transition-colors hover:bg-[#F5F3F0] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2563EB]",
+                !isCollapsed && "flex-1"
+              )}
+            >
               <motion.div
                 layout
                 animate={{ scale: isCollapsed ? 1.05 : 1 }}
                 transition={{ type: "spring", stiffness: 400, damping: 28 }}
-                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#1D4ED8] text-xs font-semibold text-white"
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#1D4ED8] text-xs font-semibold text-white transition-colors group-hover:bg-[#1E40AF]"
               >
                 {userInitials}
               </motion.div>
@@ -437,9 +458,9 @@ export function AppShell({
                     animate={{ opacity: 1, x: 0 }}
                     exit={{ opacity: 0, x: -4 }}
                     transition={{ duration: 0.14 }}
-                    className="min-w-0"
+                    className="min-w-0 flex-1"
                   >
-                    <div className="truncate text-[13px] font-semibold text-[#1C1917]">
+                    <div className="truncate text-[13px] font-semibold text-[#1C1917] group-hover:text-[#1D4ED8]">
                       {userName}
                     </div>
                     <div className="truncate text-xs text-[#6B645E]">
@@ -448,12 +469,12 @@ export function AppShell({
                   </motion.div>
                 )}
               </AnimatePresence>
-            </div>
+            </button>
 
             <motion.button
               layout
               type="button"
-              onClick={onLogout}
+              onClick={() => setLogoutConfirmOpen(true)}
               whileHover={{ scale: 1.06 }}
               whileTap={{ scale: 0.94 }}
               title="Keluar (Log out)"
@@ -512,6 +533,21 @@ export function AppShell({
             </nav>
 
             <div data-tour="header-status" className="flex items-center gap-2">
+              {onOpenCommandPalette && (
+                <button
+                  type="button"
+                  onClick={onOpenCommandPalette}
+                  title="Buka Quick Command Palette (Ctrl+K)"
+                  className="inline-flex items-center gap-1.5 rounded-md border border-[#ECE8E4] bg-white px-2.5 py-1 text-xs font-medium text-[#6B645E] transition-colors hover:border-[#BFDBFE] hover:bg-[#EFF6FF] hover:text-[#1D4ED8]"
+                >
+                  <Command className="h-3.5 w-3.5" />
+                  <span className="hidden sm:inline">Cepat</span>
+                  <kbd className="font-mono-code text-[10px] text-[#6B645E]">
+                    Ctrl K
+                  </kbd>
+                </button>
+              )}
+
               {onOpenGuide && (
                 <button
                   type="button"
@@ -721,6 +757,78 @@ export function AppShell({
           </motion.button>
         </div>
       </div>
+
+      {/* Logout Confirmation Modal */}
+      <AnimatePresence>
+        {logoutConfirmOpen && (
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="logout-confirm-title"
+            className="fixed inset-0 z-50 flex items-center justify-center p-4"
+          >
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.16 }}
+              onClick={() => setLogoutConfirmOpen(false)}
+              className="absolute inset-0 bg-[#1C1917]/35 backdrop-blur-[2px]"
+            />
+
+            <motion.div
+              initial={{ opacity: 0, scale: 0.96, y: 8 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.96, y: 6 }}
+              transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+              className="relative z-10 w-full max-w-[380px] rounded-2xl border border-[#ECE8E4] bg-white p-5 shadow-[0_24px_64px_rgba(28,25,23,0.18)]"
+            >
+              <div className="flex items-start gap-3">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#FEF2F2] text-[#B91C1C]">
+                  <LogOut className="h-5 w-5" />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <h2
+                    id="logout-confirm-title"
+                    className="font-display text-base font-bold text-[#1C1917]"
+                  >
+                    Keluar dari akun?
+                  </h2>
+                  <p className="mt-1 text-[13px] leading-relaxed text-[#6B645E]">
+                    Kamu akan keluar dari sesi{" "}
+                    <strong className="font-semibold text-[#1C1917]">
+                      {userName}
+                    </strong>{" "}
+                    ({userEmail}) dan kembali ke halaman utama.
+                  </p>
+                </div>
+              </div>
+
+              <div className="mt-5 flex items-center justify-end gap-2 border-t border-[#ECE8E4] pt-4">
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => setLogoutConfirmOpen(false)}
+                >
+                  Batal
+                </Button>
+                <Button
+                  size="sm"
+                  variant="danger-outline"
+                  onClick={() => {
+                    setLogoutConfirmOpen(false);
+                    onLogout();
+                  }}
+                  className="border-[#B91C1C] bg-[#B91C1C] text-white hover:border-[#991B1B] hover:bg-[#991B1B] hover:text-white"
+                >
+                  <LogOut className="h-3.5 w-3.5" />
+                  Ya, keluar
+                </Button>
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }
