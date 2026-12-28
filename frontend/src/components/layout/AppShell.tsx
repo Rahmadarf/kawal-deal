@@ -8,6 +8,7 @@ import {
   ChevronDown,
   LayoutGrid,
   LogOut,
+  Menu,
   ReceiptText,
   Send,
   Users,
@@ -119,6 +120,7 @@ export function AppShell({
   children,
 }: AppShellProps) {
   const [healthOpen, setHealthOpen] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [sidebarWidth, setSidebarWidth] = useState(DEFAULT_WIDTH);
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [isResizing, setIsResizing] = useState(false);
@@ -145,6 +147,15 @@ export function AppShell({
       window.removeEventListener("keydown", handleKeyDown);
     };
   }, [healthOpen]);
+
+  useEffect(() => {
+    if (!mobileMenuOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMobileMenuOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [mobileMenuOpen]);
 
   useEffect(() => {
     if (!isResizing) return;
@@ -603,49 +614,116 @@ export function AppShell({
         </div>
       </div>
 
-      {/* Mobile Fixed Bottom Tab Bar (< md) — horizontal scroll so all 7 items stay spacious */}
-      <nav
-        data-tour="sidebar-nav-mobile"
-        aria-label="Navigasi bawah"
-        className="fixed inset-x-0 bottom-0 z-30 flex gap-1 overflow-x-auto border-t border-[#ECE8E4] bg-white/95 px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-1.5 shadow-[0_-4px_16px_rgba(28,25,23,0.06)] backdrop-blur-xs md:hidden"
-      >
-        {NAV_ITEMS.map((item) => {
-          const Icon = item.icon;
-          const active = activePage === item.id;
-          const showBadge =
-            item.id === "command-center" && pendingApprovalCount > 0;
+      {/* Mobile Floating Drop-Up Menu (Speed-Dial FAB, < md) */}
+      <div className="md:hidden">
+        {/* Subtle Backdrop when open */}
+        <AnimatePresence>
+          {mobileMenuOpen && (
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.18 }}
+              onClick={() => setMobileMenuOpen(false)}
+              className="fixed inset-0 z-30 bg-[#1C1917]/25 backdrop-blur-[1.5px]"
+            />
+          )}
+        </AnimatePresence>
 
-          return (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => onNavigate(item.id)}
-              aria-current={active ? "page" : undefined}
-              className={cn(
-                "relative flex min-w-[68px] flex-1 shrink-0 flex-col items-center justify-center gap-0.5 rounded-lg py-1 text-[11px] font-medium",
-                active ? "font-semibold text-[#1D4ED8]" : "text-[#6B645E]"
-              )}
+        {/* Drop-Up Staggered Menu Stack */}
+        <div className="fixed bottom-[max(1.25rem,env(safe-area-inset-bottom))] right-4 z-40 flex flex-col items-end">
+          <AnimatePresence>
+            {mobileMenuOpen && (
+              <motion.nav
+                aria-label="Menu navigasi mobile"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                className="mb-3 flex flex-col items-end gap-2"
+              >
+                {NAV_ITEMS.map((item, idx) => {
+                  const Icon = item.icon;
+                  const active = activePage === item.id;
+                  const showBadge =
+                    item.id === "command-center" && pendingApprovalCount > 0;
+                  const reverseIdx = NAV_ITEMS.length - 1 - idx;
+
+                  return (
+                    <motion.button
+                      key={item.id}
+                      type="button"
+                      initial={{ opacity: 0, y: 18, scale: 0.9 }}
+                      animate={{ opacity: 1, y: 0, scale: 1 }}
+                      exit={{ opacity: 0, y: 12, scale: 0.92 }}
+                      transition={{
+                        type: "spring",
+                        stiffness: 480,
+                        damping: 28,
+                        delay: reverseIdx * 0.03,
+                      }}
+                      whileTap={{ scale: 0.97 }}
+                      onClick={() => {
+                        onNavigate(item.id);
+                        setMobileMenuOpen(false);
+                      }}
+                      aria-current={active ? "page" : undefined}
+                      className={cn(
+                        "flex items-center gap-2.5 rounded-xl border px-3.5 py-2.5 text-[13px] font-semibold shadow-[0_8px_24px_rgba(28,25,23,0.12)] transition-colors",
+                        active
+                          ? "border-[#BFDBFE] bg-[#EFF6FF] text-[#1D4ED8]"
+                          : "border-[#ECE8E4] bg-white text-[#1C1917] hover:bg-[#F5F3F0]"
+                      )}
+                    >
+                      <span>{item.label}</span>
+                      {showBadge && (
+                        <span className="rounded bg-[#B45309] px-1.5 py-0.5 text-[10px] font-bold text-white tabular-nums">
+                          {pendingApprovalCount}
+                        </span>
+                      )}
+                      <Icon
+                        className={cn(
+                          "h-4 w-4 shrink-0",
+                          active ? "text-[#1D4ED8]" : "text-[#6B645E]"
+                        )}
+                      />
+                    </motion.button>
+                  );
+                })}
+              </motion.nav>
+            )}
+          </AnimatePresence>
+
+          {/* Circular Floating Trigger Button (FAB) */}
+          <motion.button
+            data-tour="sidebar-nav-mobile"
+            type="button"
+            aria-label={mobileMenuOpen ? "Tutup menu" : "Buka menu navigasi"}
+            aria-expanded={mobileMenuOpen}
+            whileHover={{ scale: 1.04 }}
+            whileTap={{ scale: 0.92 }}
+            onClick={() => setMobileMenuOpen((prev) => !prev)}
+            className="relative flex h-14 w-14 items-center justify-center rounded-full bg-[#1D4ED8] text-white shadow-[0_10px_28px_rgba(29,78,216,0.35)] transition-colors hover:bg-[#1E40AF] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2563EB]"
+          >
+            <motion.span
+              animate={{ rotate: mobileMenuOpen ? 90 : 0 }}
+              transition={{ type: "spring", stiffness: 420, damping: 24 }}
+              className="inline-flex items-center justify-center"
             >
-              <span className="relative inline-flex items-center justify-center rounded-md px-3 py-1">
-                {active && (
-                  <motion.span
-                    layoutId="mobile-active-indicator"
-                    transition={{ type: "spring", stiffness: 460, damping: 35 }}
-                    className="absolute inset-0 rounded-md bg-[#EFF6FF]"
-                  />
-                )}
-                <Icon className="relative z-10 h-[18px] w-[18px]" />
-                {showBadge && (
-                  <span className="absolute right-1 top-0 z-20 flex h-4 min-w-4 items-center justify-center rounded bg-[#B45309] px-1 text-[10px] font-bold text-white">
-                    {pendingApprovalCount}
-                  </span>
-                )}
+              {mobileMenuOpen ? (
+                <X className="h-6 w-6" />
+              ) : (
+                <Menu className="h-6 w-6" />
+              )}
+            </motion.span>
+
+            {pendingApprovalCount > 0 && !mobileMenuOpen && (
+              <span className="absolute -right-0.5 -top-0.5 flex h-5 min-w-5 items-center justify-center rounded-full border-2 border-white bg-[#B45309] px-1 text-[10px] font-bold text-white tabular-nums">
+                {pendingApprovalCount}
               </span>
-              <span>{item.shortLabel}</span>
-            </button>
-          );
-        })}
-      </nav>
+            )}
+          </motion.button>
+        </div>
+      </div>
     </div>
   );
 }
