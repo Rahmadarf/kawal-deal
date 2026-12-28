@@ -578,11 +578,11 @@ export function AppShell({
         </div>
       </div>
 
-      {/* Mobile Fixed Bottom Tab Bar (< md) */}
+      {/* Mobile Fixed Bottom Tab Bar (< md) — horizontal scroll so all 7 items stay spacious */}
       <nav
         data-tour="sidebar-nav-mobile"
         aria-label="Navigasi bawah"
-        className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-7 border-t border-[#ECE8E4] bg-white/95 px-1 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-1.5 shadow-[0_-4px_16px_rgba(28,25,23,0.06)] backdrop-blur-xs md:hidden"
+        className="fixed inset-x-0 bottom-0 z-30 flex gap-1 overflow-x-auto border-t border-[#ECE8E4] bg-white/95 px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-1.5 shadow-[0_-4px_16px_rgba(28,25,23,0.06)] backdrop-blur-xs md:hidden"
       >
         {NAV_ITEMS.map((item) => {
           const Icon = item.icon;
@@ -597,7 +597,7 @@ export function AppShell({
               onClick={() => onNavigate(item.id)}
               aria-current={active ? "page" : undefined}
               className={cn(
-                "relative flex flex-col items-center justify-center gap-0.5 rounded-lg py-1 text-[11px] font-medium",
+                "relative flex min-w-[68px] flex-1 shrink-0 flex-col items-center justify-center gap-0.5 rounded-lg py-1 text-[11px] font-medium",
                 active ? "font-semibold text-[#1D4ED8]" : "text-[#6B645E]"
               )}
             >
