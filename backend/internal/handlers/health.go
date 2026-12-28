@@ -53,15 +53,3 @@ func (h *Handler) Health(c echo.Context) error {
 		"telegram_ready": h.Cfg.TelegramBotToken != "",
 	})
 }
-
-func (h *Handler) DemoLogin(c echo.Context) error {
-	return c.JSON(http.StatusOK, map[string]any{
-		"user": map[string]any{
-			"id":            DemoUserID,
-			"name":          "Raka Pratama (Demo)",
-			"email":         "demo@kawaldeal.id",
-			"business_name": "KawalDeal Studio",
-		},
-		"demo_mode": true,
-	})
-}

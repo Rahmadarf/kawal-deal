@@ -679,7 +679,7 @@ func (o *Orchestrator) ExecuteApprovedTool(ctx context.Context, req *models.Appr
 		pdfBytes, err := o.pdf.GenerateDocumentPDF(services.DocumentPDFInput{
 			DocumentType: "QUOTATION",
 			Number:       quoNum,
-			BusinessName: "KawalDeal Studio (Demo)",
+			BusinessName: o.businessNameForUser(ctx, req.UserID),
 			ClientName:   in.ClientName,
 			ClientEmail:  in.ClientEmail,
 			ProjectTitle: in.ProjectTitle,
@@ -768,7 +768,7 @@ func (o *Orchestrator) ExecuteApprovedTool(ctx context.Context, req *models.Appr
 		pdfBytes, err := o.pdf.GenerateDocumentPDF(services.DocumentPDFInput{
 			DocumentType: "INVOICE",
 			Number:       invNum,
-			BusinessName: "KawalDeal Studio (Demo)",
+			BusinessName: o.businessNameForUser(ctx, req.UserID),
 			ClientName:   in.ClientName,
 			ClientEmail:  in.ClientEmail,
 			ProjectTitle: in.ProjectTitle,
@@ -891,6 +891,16 @@ func (o *Orchestrator) ExecuteApprovedTool(ctx context.Context, req *models.Appr
 	default:
 		return nil, fmt.Errorf("unsupported critical tool: %s", req.ToolName)
 	}
+}
+
+func (o *Orchestrator) businessNameForUser(ctx context.Context, userID string) string {
+	if o.db != nil && userID != "" {
+		var name string
+		if err := o.db.QueryRow(ctx, `SELECT business_name FROM users WHERE id = $1 LIMIT 1`, userID).Scan(&name); err == nil && strings.TrimSpace(name) != "" {
+			return name
+		}
+	}
+	return "KawalDeal Studio"
 }
 
 func (o *Orchestrator) ensureClient(ctx context.Context, userID, name, email, phone string) (string, error) {

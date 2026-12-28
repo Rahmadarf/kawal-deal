@@ -18,9 +18,10 @@ func Connect(ctx context.Context, databaseURL string) (*pgxpool.Pool, error) {
 		return nil, fmt.Errorf("parse DATABASE_URL: %w", err)
 	}
 
-	cfg.MaxConns = 10
+	cfg.MaxConns = 5
 	cfg.MinConns = 1
-	cfg.MaxConnLifetime = 30 * time.Minute
+	cfg.MaxConnLifetime = 15 * time.Minute
+	cfg.MaxConnIdleTime = 2 * time.Minute
 
 	pool, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {

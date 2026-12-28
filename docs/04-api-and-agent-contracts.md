@@ -7,13 +7,18 @@ Format request & response: `application/json` (kecuali SSE `text/event-stream`).
 
 ## 1. Kontrak REST API (Go + Echo)
 
-### 1.1 Health & Demo Auth
+### 1.1 Health & Multi-User Authentication (JWT)
 
-| Method | Path | Fungsi | Status Sukses |
-|--------|------|--------|---------------|
-| `GET` | `/api/health` | Mengecek kesiapan server, koneksi PostgreSQL, dan status konfigurasi key OpenAI/Midtrans/Resend | `200 OK` |
-| `POST` | `/api/auth/demo-login` | Mengembalikan sesi pengguna Demo (`KawalDeal Studio`) tanpa registrasi | `200 OK` |
-| `GET` | `/api/dashboard/summary` | Mengembalikan ringkasan *cashflow* (`total_paid_idr`, `total_pending_idr`, `total_overdue_idr`, `pending_approvals`, `active_projects`) | `200 OK` |
+Semua endpoint data di bawah mendukung isolasi per user melalui header `Authorization: Bearer <token>` (khusus SSE `/api/agent/runs/:id/stream` juga mendukung query `?token=<token>`).
+
+| Method | Path | Request Body | Fungsi | Status Sukses |
+|--------|------|--------------|--------|---------------|
+| `GET` | `/api/health` | — | Mengecek kesiapan server, koneksi PostgreSQL, dan status integrasi | `200 OK` |
+| `POST` | `/api/auth/register` | `{ "name", "business_name", "email", "password" }` | Daftar akun baru (password di-hash `bcrypt`), kembalikan `{ token, user, demo_mode: false }` | `201 Created` |
+| `POST` | `/api/auth/login` | `{ "email", "password" }` | Login akun terdaftar (termasuk `demo@kawaldeal.id` / `kawaldeal-demo`), kembalikan `{ token, user, demo_mode }` | `200 OK` |
+| `GET` | `/api/auth/me` | Header `Authorization: Bearer <token>` | Verifikasi sesi JWT aktif & kembalikan profil `{ user, demo_mode }` | `200 OK` |
+| `POST` | `/api/auth/demo-login` | — | Mengembalikan JWT + profil pengguna Demo (`KawalDeal Studio`) tanpa registrasi | `200 OK` |
+| `GET` | `/api/dashboard/summary` | — | Mengembalikan ringkasan *cashflow* milik user yang login | `200 OK` |
 
 ### 1.1b Master Data (Rate Cards, Projects & Invoices)
 

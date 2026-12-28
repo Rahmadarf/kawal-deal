@@ -24,7 +24,7 @@ func (h *Handler) ListScheduledBillings(c echo.Context) error {
 	                 auto_wa_on_paid, pre_approved, notes, status, invoice_id, created_at
 	          FROM scheduled_billings
 	          WHERE user_id = $1`
-	args := []any{DemoUserID}
+	args := []any{h.currentUserID(c)}
 
 	if status == "scheduled" || status == "sent" || status == "paid" || status == "cancelled" {
 		query += ` AND status = $2`
@@ -108,18 +108,19 @@ func (h *Handler) CreateScheduledBilling(c echo.Context) error {
 	}
 
 	ctx := c.Request().Context()
+	userID := h.currentUserID(c)
 
 	// Upsert client record so WhatsApp/Email contact stays synced
 	var clientID string
 	err = h.DB.QueryRow(ctx,
 		`SELECT id FROM clients WHERE user_id = $1 AND LOWER(email) = LOWER($2) LIMIT 1`,
-		DemoUserID, req.ClientEmail,
+		userID, req.ClientEmail,
 	).Scan(&clientID)
 	if err != nil || clientID == "" {
 		clientID = uuid.NewString()
 		_, _ = h.DB.Exec(ctx,
 			`INSERT INTO clients (id, user_id, name, company, email, phone) VALUES ($1, $2, $3, '', $4, $5)`,
-			clientID, DemoUserID, req.ClientName, req.ClientEmail, req.ClientPhone,
+			clientID, userID, req.ClientName, req.ClientEmail, req.ClientPhone,
 		)
 	} else if req.ClientPhone != "" {
 		_, _ = h.DB.Exec(ctx, `UPDATE clients SET phone = $1 WHERE id = $2`, req.ClientPhone, clientID)
@@ -127,7 +128,7 @@ func (h *Handler) CreateScheduledBilling(c echo.Context) error {
 
 	sb := models.ScheduledBilling{
 		ID:           uuid.NewString(),
-		UserID:       DemoUserID,
+		UserID:       userID,
 		ClientID:     &clientID,
 		ClientName:   req.ClientName,
 		ClientEmail:  req.ClientEmail,
@@ -178,7 +179,7 @@ func (h *Handler) UpdateScheduledBillingStatus(c echo.Context) error {
 
 	tag, err := h.DB.Exec(c.Request().Context(),
 		`UPDATE scheduled_billings SET status = $1 WHERE id = $2 AND user_id = $3 AND status IN ('scheduled', 'cancelled')`,
-		body.Status, id, DemoUserID,
+		body.Status, id, h.currentUserID(c),
 	)
 	if err != nil {
 		return c.JSON(http.StatusInternalServerError, map[string]string{"error": err.Error()})
@@ -198,7 +199,7 @@ func (h *Handler) DeleteScheduledBilling(c echo.Context) error {
 	id := c.Param("id")
 	tag, err := h.DB.Exec(c.Request().Context(),
 		`DELETE FROM scheduled_billings WHERE id = $1 AND user_id = $2`,
-		id, DemoUserID,
+		id, h.currentUserID(c),
 	)
 	if err != nil {
 		return c.JSON(http.StatusInternalServerError, map[string]string{"error": err.Error()})

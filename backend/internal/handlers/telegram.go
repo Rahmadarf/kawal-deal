@@ -45,13 +45,15 @@ func (h *Handler) GetTelegramIntegration(c echo.Context) error {
 		return c.JSON(http.StatusOK, resp)
 	}
 
+	userID := h.currentUserID(c)
+
 	var conn telegramConnectionDTO
 	err := h.DB.QueryRow(ctx,
 		`SELECT chat_id, username, first_name, connected_at
 		 FROM telegram_connections
 		 WHERE user_id = $1
 		 LIMIT 1`,
-		DemoUserID,
+		userID,
 	).Scan(&conn.ChatID, &conn.Username, &conn.FirstName, &conn.ConnectedAt)
 	if err == nil && conn.ChatID != 0 {
 		resp["connected"] = true
@@ -66,7 +68,7 @@ func (h *Handler) GetTelegramIntegration(c echo.Context) error {
 		 WHERE user_id = $1 AND used_at IS NULL AND expires_at > NOW()
 		 ORDER BY created_at DESC
 		 LIMIT 1`,
-		DemoUserID,
+		userID,
 	).Scan(&code, &expiresAt)
 	if codeErr == nil && code != "" {
 		resp["active_code"] = telegramPairingCodeDTO{
@@ -98,15 +100,17 @@ func (h *Handler) CreateTelegramPairCode(c echo.Context) error {
 	code := "KD" + strings.ToUpper(hex.EncodeToString(raw))
 	expiresAt := time.Now().Add(10 * time.Minute)
 
+	userID := h.currentUserID(c)
+
 	// Invalidate previous unused codes for this user so only the latest code is active
 	_, _ = h.DB.Exec(ctx,
 		`UPDATE telegram_pairing_codes SET used_at = NOW() WHERE user_id = $1 AND used_at IS NULL`,
-		DemoUserID,
+		userID,
 	)
 
 	_, err := h.DB.Exec(ctx,
 		`INSERT INTO telegram_pairing_codes (code, user_id, expires_at) VALUES ($1, $2, $3)`,
-		code, DemoUserID, expiresAt,
+		code, userID, expiresAt,
 	)
 	if err != nil {
 		return c.JSON(http.StatusInternalServerError, map[string]string{"error": err.Error()})
@@ -127,7 +131,7 @@ func (h *Handler) SendTelegramTestMessage(c echo.Context) error {
 	}
 
 	ctx := c.Request().Context()
-	chatID := h.Telegram.TargetChatIDForUser(DemoUserID)
+	chatID := h.Telegram.TargetChatIDForUser(h.currentUserID(c))
 	if chatID == 0 {
 		return c.JSON(http.StatusBadRequest, map[string]string{"error": "Belum ada akun Telegram yang terhubung"})
 	}
@@ -149,7 +153,7 @@ func (h *Handler) DisconnectTelegram(c echo.Context) error {
 		return c.JSON(http.StatusServiceUnavailable, map[string]string{"error": "database not connected"})
 	}
 	ctx := c.Request().Context()
-	_, err := h.DB.Exec(ctx, `DELETE FROM telegram_connections WHERE user_id = $1`, DemoUserID)
+	_, err := h.DB.Exec(ctx, `DELETE FROM telegram_connections WHERE user_id = $1`, h.currentUserID(c))
 	if err != nil {
 		return c.JSON(http.StatusInternalServerError, map[string]string{"error": err.Error()})
 	}
