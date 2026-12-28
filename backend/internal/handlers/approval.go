@@ -24,7 +24,7 @@ func (h *Handler) ListApprovals(c echo.Context) error {
 		 FROM approval_requests
 		 WHERE user_id = $1 AND status = $2
 		 ORDER BY created_at DESC`,
-		DemoUserID, status,
+		h.currentUserID(c), status,
 	)
 	if err != nil {
 		return c.JSON(http.StatusInternalServerError, map[string]string{"error": err.Error()})
@@ -57,10 +57,11 @@ func (h *Handler) ApproveRequest(c echo.Context) error {
 	_ = c.Bind(&body)
 
 	ctx := c.Request().Context()
+	userID := h.currentUserID(c)
 	var req models.ApprovalRequest
 	err := h.DB.QueryRow(ctx,
 		`SELECT id, run_id, user_id, tool_name, title, description, payload, status
-		 FROM approval_requests WHERE id = $1`, id,
+		 FROM approval_requests WHERE id = $1 AND user_id = $2`, id, userID,
 	).Scan(&req.ID, &req.RunID, &req.UserID, &req.ToolName, &req.Title, &req.Description, &req.Payload, &req.Status)
 	if err != nil {
 		return c.JSON(http.StatusNotFound, map[string]string{"error": "approval request not found"})
@@ -102,8 +103,8 @@ func (h *Handler) RejectRequest(c echo.Context) error {
 	_, err := h.DB.Exec(c.Request().Context(),
 		`UPDATE approval_requests
 		 SET status = 'rejected', decision_note = $1, decided_at = NOW()
-		 WHERE id = $2 AND status = 'pending'`,
-		body.DecisionNote, id,
+		 WHERE id = $2 AND user_id = $3 AND status = 'pending'`,
+		body.DecisionNote, id, h.currentUserID(c),
 	)
 	if err != nil {
 		return c.JSON(http.StatusInternalServerError, map[string]string{"error": err.Error()})

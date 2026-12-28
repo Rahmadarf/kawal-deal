@@ -188,7 +188,8 @@ func (r *TelegramRunner) handleMessage(ctx context.Context, msg *services.Telegr
 
 	case text == "/overdue":
 		_ = r.tg.SendMessage(ctx, chatID, "Memeriksa invoice yang mendekati/melewati jatuh tempo...")
-		run, err := r.orch.StartRun(ctx, handlers.DemoUserID, "check_overdue",
+		userID := r.resolveUserID(ctx, chatID)
+		run, err := r.orch.StartRun(ctx, userID, "check_overdue",
 			"Periksa semua invoice yang mendekati atau melewati jatuh tempo di database, lalu siapkan pengingat penagihan adaptif melalui Email dan WhatsApp.",
 		)
 		if err != nil {
@@ -199,9 +200,10 @@ func (r *TelegramRunner) handleMessage(ctx context.Context, msg *services.Telegr
 
 	default:
 		_ = r.tg.SendMessage(ctx, chatID, "Agen KawalDeal sedang menganalisis instruksi Anda (task decomposition & tool calling)...")
+		userID := r.resolveUserID(ctx, chatID)
 		prior := r.getHistory(chatID)
 		r.appendHistory(chatID, "user", text)
-		run, err := r.orch.StartRunWithHistory(ctx, handlers.DemoUserID, "telegram", text, prior)
+		run, err := r.orch.StartRunWithHistory(ctx, userID, "telegram", text, prior)
 		if err != nil {
 			_ = r.tg.SendMessage(ctx, chatID, "Gagal menjalankan agen: "+err.Error())
 		} else if run != nil {
@@ -335,17 +337,31 @@ func (r *TelegramRunner) handlePairing(ctx context.Context, msg *services.Telegr
 	))
 }
 
+func (r *TelegramRunner) resolveUserID(ctx context.Context, chatID int64) string {
+	if r.db != nil && chatID != 0 {
+		var userID string
+		if err := r.db.QueryRow(ctx,
+			`SELECT user_id FROM telegram_connections WHERE chat_id = $1 LIMIT 1`,
+			chatID,
+		).Scan(&userID); err == nil && userID != "" {
+			return userID
+		}
+	}
+	return handlers.DemoUserID
+}
+
 func (r *TelegramRunner) sendSummary(ctx context.Context, chatID int64) {
 	if r.db == nil {
 		_ = r.tg.SendMessage(ctx, chatID, "Database belum terhubung.")
 		return
 	}
+	userID := r.resolveUserID(ctx, chatID)
 	var paid, pending, overdue int64
 	var pendingApprovals int
-	_ = r.db.QueryRow(ctx, `SELECT COALESCE(SUM(amount_idr), 0) FROM invoices WHERE user_id = $1 AND status = 'paid'`, handlers.DemoUserID).Scan(&paid)
-	_ = r.db.QueryRow(ctx, `SELECT COALESCE(SUM(amount_idr), 0) FROM invoices WHERE user_id = $1 AND status = 'unpaid'`, handlers.DemoUserID).Scan(&pending)
-	_ = r.db.QueryRow(ctx, `SELECT COALESCE(SUM(amount_idr), 0) FROM invoices WHERE user_id = $1 AND status = 'overdue'`, handlers.DemoUserID).Scan(&overdue)
-	_ = r.db.QueryRow(ctx, `SELECT COUNT(*) FROM approval_requests WHERE user_id = $1 AND status = 'pending'`, handlers.DemoUserID).Scan(&pendingApprovals)
+	_ = r.db.QueryRow(ctx, `SELECT COALESCE(SUM(amount_idr), 0) FROM invoices WHERE user_id = $1 AND status = 'paid'`, userID).Scan(&paid)
+	_ = r.db.QueryRow(ctx, `SELECT COALESCE(SUM(amount_idr), 0) FROM invoices WHERE user_id = $1 AND status = 'unpaid'`, userID).Scan(&pending)
+	_ = r.db.QueryRow(ctx, `SELECT COALESCE(SUM(amount_idr), 0) FROM invoices WHERE user_id = $1 AND status = 'overdue'`, userID).Scan(&overdue)
+	_ = r.db.QueryRow(ctx, `SELECT COUNT(*) FROM approval_requests WHERE user_id = $1 AND status = 'pending'`, userID).Scan(&pendingApprovals)
 
 	msg := fmt.Sprintf(
 		"Ringkasan Cashflow KawalDeal\n\n"+

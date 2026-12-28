@@ -27,7 +27,7 @@ func (h *Handler) StartAgentRun(c echo.Context) error {
 		req.TriggerType = "brief_intake"
 	}
 
-	run, err := h.Orchestrator.StartRun(c.Request().Context(), DemoUserID, req.TriggerType, req.Prompt)
+	run, err := h.Orchestrator.StartRun(c.Request().Context(), h.currentUserID(c), req.TriggerType, req.Prompt)
 	if err != nil {
 		return c.JSON(http.StatusInternalServerError, map[string]string{"error": err.Error()})
 	}
@@ -88,7 +88,7 @@ func (h *Handler) GetAgentRun(c echo.Context) error {
 	var run models.AgentRun
 	err := h.DB.QueryRow(ctx,
 		`SELECT id, user_id, trigger_type, prompt, status, COALESCE(final_answer, ''), created_at
-		 FROM agent_runs WHERE id = $1`, runID,
+		 FROM agent_runs WHERE id = $1 AND user_id = $2`, runID, h.currentUserID(c),
 	).Scan(&run.ID, &run.UserID, &run.TriggerType, &run.Prompt, &run.Status, &run.FinalAnswer, &run.CreatedAt)
 	if err != nil {
 		return c.JSON(http.StatusNotFound, map[string]string{"error": "run not found"})

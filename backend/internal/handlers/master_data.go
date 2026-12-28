@@ -18,12 +18,13 @@ func (h *Handler) ListRateCards(c echo.Context) error {
 		return c.JSON(http.StatusOK, []models.RateCard{})
 	}
 
+	userID := h.currentUserID(c)
 	rows, err := h.DB.Query(c.Request().Context(),
 		`SELECT id, user_id, service_name, unit, rate_idr, description, created_at
 		 FROM rate_cards
 		 WHERE user_id = $1
 		 ORDER BY created_at DESC`,
-		DemoUserID,
+		userID,
 	)
 	if err != nil {
 		return c.JSON(http.StatusInternalServerError, map[string]string{"error": err.Error()})
@@ -74,7 +75,7 @@ func (h *Handler) CreateRateCard(c echo.Context) error {
 
 	rc := models.RateCard{
 		ID:          uuid.NewString(),
-		UserID:      DemoUserID,
+		UserID:      h.currentUserID(c),
 		ServiceName: req.ServiceName,
 		Unit:        req.Unit,
 		RateIDR:     req.RateIDR,
@@ -102,7 +103,7 @@ func (h *Handler) DeleteRateCard(c echo.Context) error {
 	id := c.Param("id")
 	tag, err := h.DB.Exec(c.Request().Context(),
 		`DELETE FROM rate_cards WHERE id = $1 AND user_id = $2`,
-		id, DemoUserID,
+		id, h.currentUserID(c),
 	)
 	if err != nil {
 		return c.JSON(http.StatusInternalServerError, map[string]string{"error": err.Error()})
@@ -130,6 +131,7 @@ func (h *Handler) ListProjects(c echo.Context) error {
 	}
 
 	ctx := c.Request().Context()
+	userID := h.currentUserID(c)
 	rows, err := h.DB.Query(ctx,
 		`SELECT p.id, p.user_id, p.client_id, p.title, p.brief_summary, p.total_amount, p.status, p.created_at,
 		        c.name, c.email
@@ -137,7 +139,7 @@ func (h *Handler) ListProjects(c echo.Context) error {
 		 JOIN clients c ON c.id = p.client_id
 		 WHERE p.user_id = $1
 		 ORDER BY p.created_at DESC`,
-		DemoUserID,
+		userID,
 	)
 	if err != nil {
 		return c.JSON(http.StatusInternalServerError, map[string]string{"error": err.Error()})
@@ -165,7 +167,7 @@ func (h *Handler) ListProjects(c echo.Context) error {
 			 JOIN projects p ON p.id = m.project_id
 			 WHERE p.user_id = $1
 			 ORDER BY m.created_at ASC`,
-			DemoUserID,
+			userID,
 		)
 		if mErr == nil {
 			for mRows.Next() {
@@ -187,7 +189,7 @@ func (h *Handler) ListProjects(c echo.Context) error {
 			 FROM invoices
 			 WHERE user_id = $1 AND status = 'paid'
 			 GROUP BY client_id`,
-			DemoUserID,
+			userID,
 		)
 		if iErr == nil {
 			for iRows.Next() {
@@ -248,7 +250,7 @@ func (h *Handler) ListInvoices(c echo.Context) error {
 	          FROM invoices i
 	          JOIN clients c ON c.id = i.client_id
 	          WHERE i.user_id = $1`
-	args := []any{DemoUserID}
+	args := []any{h.currentUserID(c)}
 
 	if status == "paid" || status == "unpaid" || status == "overdue" {
 		query += ` AND i.status = $2`
@@ -292,7 +294,7 @@ func (h *Handler) ListNotifications(c echo.Context) error {
 	          FROM notification_logs n
 	          LEFT JOIN clients c ON c.id = n.client_id
 	          WHERE n.user_id = $1`
-	args := []any{DemoUserID}
+	args := []any{h.currentUserID(c)}
 
 	if channel == "email" || channel == "whatsapp" {
 		query += ` AND n.channel = $2`

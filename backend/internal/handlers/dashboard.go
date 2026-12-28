@@ -22,11 +22,12 @@ func (h *Handler) GetDashboardSummary(c echo.Context) error {
 		return c.JSON(http.StatusOK, summary)
 	}
 
-	_ = h.DB.QueryRow(ctx, `SELECT COALESCE(SUM(amount_idr), 0) FROM invoices WHERE user_id = $1 AND status = 'paid'`, DemoUserID).Scan(&summary.TotalPaidIDR)
-	_ = h.DB.QueryRow(ctx, `SELECT COALESCE(SUM(amount_idr), 0) FROM invoices WHERE user_id = $1 AND status = 'unpaid'`, DemoUserID).Scan(&summary.TotalPendingIDR)
-	_ = h.DB.QueryRow(ctx, `SELECT COALESCE(SUM(amount_idr), 0) FROM invoices WHERE user_id = $1 AND status = 'overdue'`, DemoUserID).Scan(&summary.TotalOverdueIDR)
-	_ = h.DB.QueryRow(ctx, `SELECT COUNT(*) FROM approval_requests WHERE user_id = $1 AND status = 'pending'`, DemoUserID).Scan(&summary.PendingApprovals)
-	_ = h.DB.QueryRow(ctx, `SELECT COUNT(*) FROM projects WHERE user_id = $1 AND status IN ('quoted', 'active')`, DemoUserID).Scan(&summary.ActiveProjects)
+	userID := h.currentUserID(c)
+	_ = h.DB.QueryRow(ctx, `SELECT COALESCE(SUM(amount_idr), 0) FROM invoices WHERE user_id = $1 AND status = 'paid'`, userID).Scan(&summary.TotalPaidIDR)
+	_ = h.DB.QueryRow(ctx, `SELECT COALESCE(SUM(amount_idr), 0) FROM invoices WHERE user_id = $1 AND status = 'unpaid'`, userID).Scan(&summary.TotalPendingIDR)
+	_ = h.DB.QueryRow(ctx, `SELECT COALESCE(SUM(amount_idr), 0) FROM invoices WHERE user_id = $1 AND status = 'overdue'`, userID).Scan(&summary.TotalOverdueIDR)
+	_ = h.DB.QueryRow(ctx, `SELECT COUNT(*) FROM approval_requests WHERE user_id = $1 AND status = 'pending'`, userID).Scan(&summary.PendingApprovals)
+	_ = h.DB.QueryRow(ctx, `SELECT COUNT(*) FROM projects WHERE user_id = $1 AND status IN ('quoted', 'active')`, userID).Scan(&summary.ActiveProjects)
 
 	return c.JSON(http.StatusOK, summary)
 }
