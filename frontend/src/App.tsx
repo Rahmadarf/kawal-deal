@@ -106,7 +106,10 @@ function KawalDealWorkspace({
         healthError={healthError}
         userName={user.businessName}
         userEmail={user.email}
-        onOpenGuide={() => setTourOpen(true)}
+        onOpenGuide={() => {
+          setActivePage("command-center");
+          window.setTimeout(() => setTourOpen(true), 80);
+        }}
         onLogout={onLogout}
       >
       <AnimatePresence mode="wait">
@@ -242,15 +245,11 @@ function RootRouter() {
         onComplete={(profile) => {
           setOnboardingProfile(profile);
           queryClient.invalidateQueries({ queryKey: ["rate-cards"] });
-          if (!hasSeenFeatureTour()) {
-            setShouldStartTour(true);
-          }
+          setShouldStartTour(true);
           setScreen("dashboard");
         }}
         onSkip={() => {
-          if (!hasSeenFeatureTour()) {
-            setShouldStartTour(true);
-          }
+          setShouldStartTour(true);
           setScreen("dashboard");
         }}
       />

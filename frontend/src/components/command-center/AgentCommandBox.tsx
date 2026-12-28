@@ -53,7 +53,10 @@ export function AgentCommandBox({
   errorMessage,
 }: AgentCommandBoxProps) {
   return (
-    <section className="kd-card-hover rounded-xl border border-[#ECE8E4] bg-white p-5">
+    <section
+      data-tour="agent-command"
+      className="kd-card-hover rounded-xl border border-[#ECE8E4] bg-white p-5"
+    >
       <h2 className="text-base font-semibold text-[#1C1917]">
         Mulai tugas baru
       </h2>

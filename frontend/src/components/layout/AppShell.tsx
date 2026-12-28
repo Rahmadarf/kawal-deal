@@ -265,6 +265,7 @@ export function AppShell({
 
         {/* Navigation Links with Animated Icons on Resize/Collapse */}
         <nav
+          data-tour="sidebar-nav"
           aria-label="Navigasi utama"
           className="mt-6 flex flex-1 flex-col gap-1 overflow-y-auto"
         >
@@ -464,7 +465,7 @@ export function AppShell({
               </span>
             </nav>
 
-            <div className="flex items-center gap-2">
+            <div data-tour="header-status" className="flex items-center gap-2">
               {onOpenGuide && (
                 <button
                   type="button"
@@ -570,6 +571,7 @@ export function AppShell({
 
       {/* Mobile Fixed Bottom Tab Bar (< md) */}
       <nav
+        data-tour="sidebar-nav-mobile"
         aria-label="Navigasi bawah"
         className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-6 border-t border-[#ECE8E4] bg-white/95 px-1 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-1.5 shadow-[0_-4px_16px_rgba(28,25,23,0.06)] backdrop-blur-xs md:hidden"
       >
