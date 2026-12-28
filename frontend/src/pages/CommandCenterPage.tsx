@@ -220,7 +220,10 @@ export function CommandCenterPage({
       </div>
 
       {/* 4-Column KPI Grid */}
-      <section className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <section
+        data-tour="cashflow-kpi"
+        className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4"
+      >
         <KpiCard
           index={0}
           label="Total masuk"
@@ -286,7 +289,7 @@ export function CommandCenterPage({
       {/* Main 2-Column Workspace */}
       <section className="grid gap-4 lg:grid-cols-12">
         {/* Left: Approval Gate Inbox */}
-        <div className="lg:col-span-7">
+        <div data-tour="approval-inbox" className="lg:col-span-7">
           <ApprovalInboxCard
             pendingApprovals={pendingApprovals}
             executedApprovals={executedApprovals}

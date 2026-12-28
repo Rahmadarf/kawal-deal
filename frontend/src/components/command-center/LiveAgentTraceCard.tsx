@@ -29,6 +29,7 @@ export function LiveAgentTraceCard({
 
   return (
     <section
+      data-tour="agent-trace"
       className={cn(
         "kd-card-hover relative overflow-hidden rounded-xl border bg-white p-5 transition-colors",
         isStreaming

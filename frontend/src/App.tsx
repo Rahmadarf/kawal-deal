@@ -14,6 +14,7 @@ import { InvoicesPage } from "@/pages/InvoicesPage";
 import { ScheduledBillingsPage } from "@/pages/ScheduledBillingsPage";
 import { RateCardsPage } from "@/pages/RateCardsPage";
 import { NotificationsPage } from "@/pages/NotificationsPage";
+import { TelegramIntegrationPage } from "@/pages/TelegramIntegrationPage";
 import { LandingPage } from "@/pages/LandingPage";
 import { AuthModal, type AuthUser } from "@/components/auth/AuthModal";
 import {
@@ -106,7 +107,10 @@ function KawalDealWorkspace({
         healthError={healthError}
         userName={user.businessName}
         userEmail={user.email}
-        onOpenGuide={() => setTourOpen(true)}
+        onOpenGuide={() => {
+          setActivePage("command-center");
+          window.setTimeout(() => setTourOpen(true), 80);
+        }}
         onLogout={onLogout}
       >
       <AnimatePresence mode="wait">
@@ -156,6 +160,8 @@ function KawalDealWorkspace({
           {activePage === "rate-cards" && <RateCardsPage />}
 
           {activePage === "notifications" && <NotificationsPage />}
+
+          {activePage === "telegram" && <TelegramIntegrationPage />}
         </motion.div>
       </AnimatePresence>
     </AppShell>
@@ -242,15 +248,11 @@ function RootRouter() {
         onComplete={(profile) => {
           setOnboardingProfile(profile);
           queryClient.invalidateQueries({ queryKey: ["rate-cards"] });
-          if (!hasSeenFeatureTour()) {
-            setShouldStartTour(true);
-          }
+          setShouldStartTour(true);
           setScreen("dashboard");
         }}
         onSkip={() => {
-          if (!hasSeenFeatureTour()) {
-            setShouldStartTour(true);
-          }
+          setShouldStartTour(true);
           setScreen("dashboard");
         }}
       />
