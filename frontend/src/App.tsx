@@ -15,6 +15,7 @@ import {
   type Invoice,
 } from "@/lib/api";
 import { AppShell, type NavPage } from "@/components/layout/AppShell";
+import { CommandPalette } from "@/components/layout/CommandPalette";
 import { CommandCenterPage } from "@/pages/CommandCenterPage";
 import { ProjectsPage } from "@/pages/ProjectsPage";
 import { InvoicesPage } from "@/pages/InvoicesPage";
@@ -74,6 +75,7 @@ function KawalDealWorkspace({
   onLogout: () => void;
 }) {
   const [activePage, setActivePage] = useState<NavPage>("command-center");
+  const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
   const [tourOpen, setTourOpen] = useState(
     () => autoStartTour || !hasSeenFeatureTour()
   );
@@ -114,6 +116,7 @@ function KawalDealWorkspace({
         healthError={healthError}
         userName={user.businessName}
         userEmail={user.email}
+        onOpenCommandPalette={() => setCommandPaletteOpen(true)}
         onOpenGuide={() => {
           setActivePage("command-center");
           window.setTimeout(() => setTourOpen(true), 80);
@@ -172,6 +175,17 @@ function KawalDealWorkspace({
         </motion.div>
       </AnimatePresence>
     </AppShell>
+
+      <CommandPalette
+        open={commandPaletteOpen}
+        onOpenChange={setCommandPaletteOpen}
+        onNavigate={setActivePage}
+        onRunPreset={goToCommandCenterWithPreset}
+        onOpenGuide={() => {
+          setActivePage("command-center");
+          window.setTimeout(() => setTourOpen(true), 80);
+        }}
+      />
 
       <FeatureTourModal
         open={tourOpen}

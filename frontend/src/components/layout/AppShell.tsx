@@ -6,6 +6,7 @@ import {
   Briefcase,
   CalendarClock,
   ChevronDown,
+  Command,
   LayoutGrid,
   LogOut,
   Plus,
@@ -103,6 +104,7 @@ interface AppShellProps {
   healthError?: boolean;
   userName?: string;
   userEmail?: string;
+  onOpenCommandPalette?: () => void;
   onOpenGuide?: () => void;
   onLogout: () => void;
   children: ReactNode;
@@ -116,6 +118,7 @@ export function AppShell({
   healthError,
   userName = "KawalDeal Studio",
   userEmail = "demo@kawaldeal.id",
+  onOpenCommandPalette,
   onOpenGuide,
   onLogout,
   children,
@@ -517,6 +520,21 @@ export function AppShell({
             </nav>
 
             <div data-tour="header-status" className="flex items-center gap-2">
+              {onOpenCommandPalette && (
+                <button
+                  type="button"
+                  onClick={onOpenCommandPalette}
+                  title="Buka Quick Command Palette (Ctrl+K)"
+                  className="inline-flex items-center gap-1.5 rounded-md border border-[#ECE8E4] bg-white px-2.5 py-1 text-xs font-medium text-[#6B645E] transition-colors hover:border-[#BFDBFE] hover:bg-[#EFF6FF] hover:text-[#1D4ED8]"
+                >
+                  <Command className="h-3.5 w-3.5" />
+                  <span className="hidden sm:inline">Cepat</span>
+                  <kbd className="font-mono-code text-[10px] text-[#6B645E]">
+                    Ctrl K
+                  </kbd>
+                </button>
+              )}
+
               {onOpenGuide && (
                 <button
                   type="button"
