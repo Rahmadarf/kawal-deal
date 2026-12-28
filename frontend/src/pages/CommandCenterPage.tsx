@@ -260,6 +260,13 @@ export function CommandCenterPage({
         />
       </section>
 
+      {/* Visual Cashflow Health Bar + Collection Rate */}
+      <CashflowHealthBar
+        paid={summary?.total_paid_idr ?? 0}
+        pending={summary?.total_pending_idr ?? 0}
+        overdue={summary?.total_overdue_idr ?? 0}
+      />
+
       {/* Contextual 4-Step Workflow Progress Bar (only shown when active/pending) */}
       <AnimatePresence>
         {showProgressBar && (
@@ -377,6 +384,125 @@ function KpiCard({
         {sub}
       </div>
     </motion.div>
+  );
+}
+
+function CashflowHealthBar({
+  paid,
+  pending,
+  overdue,
+}: {
+  paid: number;
+  pending: number;
+  overdue: number;
+}) {
+  const total = Math.max(0, paid) + Math.max(0, pending) + Math.max(0, overdue);
+  const paidPct = total > 0 ? (paid / total) * 100 : 0;
+  const pendingPct = total > 0 ? (pending / total) * 100 : 0;
+  const overduePct = total > 0 ? (overdue / total) * 100 : 0;
+  const collectionRate = Math.round(paidPct);
+
+  return (
+    <section className="rounded-xl border border-[#ECE8E4] bg-white px-4 py-3.5 sm:px-5">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <span className="text-[13px] font-semibold text-[#1C1917]">
+            Kesehatan Arus Kas
+          </span>
+          <span className="text-xs text-[#6B645E]">
+            {total > 0
+              ? `Total portofolio ${new Intl.NumberFormat("id-ID", {
+                  style: "currency",
+                  currency: "IDR",
+                  maximumFractionDigits: 0,
+                })
+                  .format(total)
+                  .replace(/\s+/g, "")}`
+              : "Belum ada transaksi invoice"}
+          </span>
+        </div>
+
+        <div className="text-xs font-medium text-[#6B645E]">
+          Tingkat tertagih:{" "}
+          <span
+            className={cn(
+              "font-display text-sm font-bold tabular-nums",
+              collectionRate >= 60
+                ? "text-[#047857]"
+                : collectionRate > 0
+                ? "text-[#1D4ED8]"
+                : "text-[#6B645E]"
+            )}
+          >
+            {collectionRate}%
+          </span>
+        </div>
+      </div>
+
+      {/* 3-Segment Animated Bar */}
+      <div className="mt-2.5 flex h-2.5 w-full overflow-hidden rounded-md bg-[#F5F3F0]">
+        {paidPct > 0 && (
+          <motion.div
+            initial={{ width: 0 }}
+            animate={{ width: `${paidPct}%` }}
+            transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
+            title={`Lunas: ${Math.round(paidPct)}%`}
+            className="h-full bg-[#047857]"
+          />
+        )}
+        {pendingPct > 0 && (
+          <motion.div
+            initial={{ width: 0 }}
+            animate={{ width: `${pendingPct}%` }}
+            transition={{
+              duration: 0.55,
+              delay: 0.06,
+              ease: [0.22, 1, 0.36, 1],
+            }}
+            title={`Menunggu bayar: ${Math.round(pendingPct)}%`}
+            className="h-full bg-[#1D4ED8]"
+          />
+        )}
+        {overduePct > 0 && (
+          <motion.div
+            initial={{ width: 0 }}
+            animate={{ width: `${overduePct}%` }}
+            transition={{
+              duration: 0.55,
+              delay: 0.12,
+              ease: [0.22, 1, 0.36, 1],
+            }}
+            title={`Jatuh tempo: ${Math.round(overduePct)}%`}
+            className="h-full bg-[#B91C1C]"
+          />
+        )}
+      </div>
+
+      {/* Compact Legend */}
+      <div className="mt-2.5 flex flex-wrap items-center gap-x-5 gap-y-1 text-xs text-[#6B645E]">
+        <span className="inline-flex items-center gap-1.5">
+          <span className="h-2 w-2 rounded-xs bg-[#047857]" />
+          Lunas{" "}
+          <strong className="font-semibold text-[#1C1917] tabular-nums">
+            {Math.round(paidPct)}%
+          </strong>
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="h-2 w-2 rounded-xs bg-[#1D4ED8]" />
+          Menunggu bayar{" "}
+          <strong className="font-semibold text-[#1C1917] tabular-nums">
+            {Math.round(pendingPct)}%
+          </strong>
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="h-2 w-2 rounded-xs bg-[#B91C1C]" />
+          Jatuh tempo{" "}
+          <strong className="font-semibold text-[#1C1917] tabular-nums">
+            {Math.round(overduePct)}%
+          </strong>
+        </span>
+      </div>
+    </section>
   );
 }
 
