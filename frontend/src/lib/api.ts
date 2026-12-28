@@ -307,6 +307,20 @@ export interface AuthResponse {
   demo_mode: boolean;
 }
 
+export interface AuthProvidersResponse {
+  google_enabled: boolean;
+  google_client_id: string;
+  github_enabled: boolean;
+  github_client_id: string;
+}
+
+export interface OAuthAuthResponse {
+  token: string;
+  user: AuthUserDTO;
+  is_new_account: boolean;
+  provider: "google" | "github" | string;
+}
+
 export interface MeResponse {
   user: AuthUserDTO;
   demo_mode: boolean;
@@ -337,6 +351,17 @@ export const api = {
       body: JSON.stringify(input),
     }),
   getMe: () => request<MeResponse>("/auth/me"),
+  getAuthProviders: () => request<AuthProvidersResponse>("/auth/providers"),
+  loginWithGoogle: (accessToken: string) =>
+    request<OAuthAuthResponse>("/auth/google", {
+      method: "POST",
+      body: JSON.stringify({ access_token: accessToken }),
+    }),
+  loginWithGitHub: (code: string, redirectUri: string) =>
+    request<OAuthAuthResponse>("/auth/github", {
+      method: "POST",
+      body: JSON.stringify({ code, redirect_uri: redirectUri }),
+    }),
   demoLogin: () =>
     request<AuthResponse>("/auth/demo-login", {
       method: "POST",

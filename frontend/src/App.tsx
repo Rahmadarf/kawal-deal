@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   QueryClient,
   QueryClientProvider,
@@ -187,13 +187,63 @@ function KawalDealWorkspace({
 function RootRouter() {
   const [user, setUser] = useState<AuthUser | null>(() => readSessionUser());
   const [onboardingProfile, setOnboardingProfile] =
-    useState<OnboardingProfile | null>(() => readOnboardingProfile());
+    useState<OnboardingProfile | null>(() => {
+      const initial = readSessionUser();
+      return initial ? readOnboardingProfile(initial.email) : null;
+    });
   const [screen, setScreen] = useState<AppScreen>(() =>
     readSessionUser() ? "dashboard" : "landing"
   );
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [authMode, setAuthMode] = useState<"login" | "register">("login");
   const [shouldStartTour, setShouldStartTour] = useState(false);
+  const githubHandledRef = useRef(false);
+
+  // Handle GitHub OAuth redirect callback (?code=...&state=github_oauth)
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const code = params.get("code");
+    const state = params.get("state");
+    if (!code || state !== "github_oauth" || githubHandledRef.current) return;
+
+    githubHandledRef.current = true;
+    const redirectUri = `${window.location.origin}/`;
+    window.history.replaceState({}, document.title, window.location.pathname);
+
+    const toastId = toast.loading("Memverifikasi akun GitHub...");
+    api
+      .loginWithGitHub(code, redirectUri)
+      .then((res) => {
+        if (res.token) setAuthToken(res.token);
+        toast.success(
+          res.is_new_account
+            ? "Akun GitHub berhasil didaftarkan!"
+            : "Berhasil masuk dengan GitHub",
+          {
+            id: toastId,
+            description: `Selamat datang, ${res.user.business_name}.`,
+          }
+        );
+        enterAuthenticated(
+          {
+            name: res.user.name,
+            email: res.user.email,
+            businessName: res.user.business_name,
+          },
+          Boolean(res.is_new_account)
+        );
+      })
+      .catch((err) => {
+        toast.error("Login GitHub gagal", {
+          id: toastId,
+          description:
+            err instanceof Error
+              ? err.message
+              : "Gagal memverifikasi kode OAuth GitHub.",
+        });
+      });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // Verify active JWT session via /api/auth/me on initial mount
   useEffect(() => {
@@ -215,6 +265,7 @@ function RootRouter() {
           // ignore
         }
         setUser(verifiedUser);
+        setOnboardingProfile(readOnboardingProfile(verifiedUser.email));
         setScreen((prev) => (prev === "landing" ? "dashboard" : prev));
       })
       .catch((err) => {
@@ -228,6 +279,7 @@ function RootRouter() {
           }
           queryClient.clear();
           setUser(null);
+          setOnboardingProfile(null);
           setScreen("landing");
         }
       });
@@ -245,7 +297,7 @@ function RootRouter() {
     }
     setUser(nextUser);
     setAuthModalOpen(false);
-    const existingProfile = readOnboardingProfile();
+    const existingProfile = readOnboardingProfile(nextUser.email);
     setOnboardingProfile(existingProfile);
     // Demo & Login go straight to Dashboard; Onboarding shows for new sign-ups
     setScreen(isNewAccount ? "onboarding" : "dashboard");
@@ -287,6 +339,7 @@ function RootRouter() {
     }
     queryClient.clear();
     setUser(null);
+    setOnboardingProfile(null);
     setScreen("landing");
     toast.info("Kamu telah keluar dari sesi", {
       description: "Token dan cache akun telah dibersihkan.",
@@ -297,6 +350,7 @@ function RootRouter() {
     return (
       <OnboardingPage
         userName={user.businessName}
+        userEmail={user.email}
         onComplete={(profile) => {
           setOnboardingProfile(profile);
           queryClient.invalidateQueries({ queryKey: ["rate-cards"] });

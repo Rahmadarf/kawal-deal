@@ -15,7 +15,7 @@ import {
   X,
 } from "lucide-react";
 import type { HealthResponse } from "@/lib/api";
-import { cn } from "@/lib/utils";
+import { cn, getInitials } from "@/lib/utils";
 
 export type NavPage =
   | "command-center"
@@ -227,6 +227,7 @@ export function AppShell({
   const activeCount = integrations.filter((i) => i.ok).length;
   const totalCount = integrations.length;
   const allOk = !healthError && activeCount === totalCount && totalCount > 0;
+  const userInitials = getInitials(userName);
 
   return (
     <div className="min-h-screen bg-white text-[#1C1917] md:flex">
@@ -247,7 +248,7 @@ export function AppShell({
             className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#1D4ED8] text-xs font-semibold text-white"
             title={userName}
           >
-            KS
+            {userInitials}
           </div>
           <button
             type="button"
@@ -426,7 +427,7 @@ export function AppShell({
                 transition={{ type: "spring", stiffness: 400, damping: 28 }}
                 className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#1D4ED8] text-xs font-semibold text-white"
               >
-                KS
+                {userInitials}
               </motion.div>
               <AnimatePresence initial={false}>
                 {!isCollapsed && (

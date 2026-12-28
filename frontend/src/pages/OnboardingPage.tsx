@@ -30,20 +30,32 @@ export interface OnboardingProfile {
   completedAt: string;
 }
 
-export const ONBOARDING_STORAGE_KEY = "kawaldeal_onboarding_profile_v1";
+export const ONBOARDING_STORAGE_PREFIX = "kawaldeal_onboarding_profile_v1";
 
-export function readOnboardingProfile(): OnboardingProfile | null {
+function getOnboardingKey(userEmail?: string | null): string {
+  const normalized = (userEmail || "").trim().toLowerCase();
+  return normalized
+    ? `${ONBOARDING_STORAGE_PREFIX}:${normalized}`
+    : ONBOARDING_STORAGE_PREFIX;
+}
+
+export function readOnboardingProfile(
+  userEmail?: string | null
+): OnboardingProfile | null {
   try {
-    const raw = localStorage.getItem(ONBOARDING_STORAGE_KEY);
+    const raw = localStorage.getItem(getOnboardingKey(userEmail));
     return raw ? (JSON.parse(raw) as OnboardingProfile) : null;
   } catch {
     return null;
   }
 }
 
-export function saveOnboardingProfile(profile: OnboardingProfile): void {
+export function saveOnboardingProfile(
+  profile: OnboardingProfile,
+  userEmail?: string | null
+): void {
   try {
-    localStorage.setItem(ONBOARDING_STORAGE_KEY, JSON.stringify(profile));
+    localStorage.setItem(getOnboardingKey(userEmail), JSON.stringify(profile));
   } catch {
     // ignore storage errors
   }
@@ -160,12 +172,14 @@ const EASE = [0.22, 1, 0.36, 1] as const;
 
 interface OnboardingPageProps {
   userName: string;
+  userEmail: string;
   onComplete: (profile: OnboardingProfile) => void;
   onSkip: () => void;
 }
 
 export function OnboardingPage({
   userName,
+  userEmail,
   onComplete,
   onSkip,
 }: OnboardingPageProps) {
@@ -242,7 +256,7 @@ export function OnboardingPage({
       completedAt: new Date().toISOString(),
     };
 
-    saveOnboardingProfile(profile);
+    saveOnboardingProfile(profile, userEmail);
 
     // Optionally persist custom rate straight into Rate Card if backend is connected
     if (saveToRateCard && customRateIDR > 0) {
