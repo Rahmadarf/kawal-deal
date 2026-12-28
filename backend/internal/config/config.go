@@ -26,6 +26,9 @@ type Config struct {
 	WhatsAppAPIToken      string
 	TelegramBotToken      string
 	TelegramAllowedChatID string
+	GoogleClientID        string
+	GitHubClientID        string
+	GitHubClientSecret    string
 }
 
 func Load() *Config {
@@ -52,6 +55,9 @@ func Load() *Config {
 		WhatsAppAPIToken:      os.Getenv("WHATSAPP_API_TOKEN"),
 		TelegramBotToken:      os.Getenv("TELEGRAM_BOT_TOKEN"),
 		TelegramAllowedChatID: os.Getenv("TELEGRAM_ALLOWED_CHAT_ID"),
+		GoogleClientID:        os.Getenv("GOOGLE_CLIENT_ID"),
+		GitHubClientID:        os.Getenv("GITHUB_CLIENT_ID"),
+		GitHubClientSecret:    os.Getenv("GITHUB_CLIENT_SECRET"),
 	}
 }
 
