@@ -32,8 +32,10 @@ import {
   Button,
   CurrencyInput,
   EmptyState,
+  ErrorState,
   SegmentedTabs,
   StatusChip,
+  TableSkeleton,
   type ChipTone,
 } from "@/components/ui/primitives";
 
@@ -98,7 +100,13 @@ export function ScheduledBillingsPage() {
     [drafts]
   );
 
-  const { data: scheduleResult, isLoading } = useQuery({
+  const {
+    data: scheduleResult,
+    isLoading,
+    isError,
+    isFetching,
+    refetch,
+  } = useQuery({
     queryKey: ["scheduled-billings"],
     queryFn: api.listScheduledBillings,
   });
@@ -863,9 +871,13 @@ export function ScheduledBillingsPage() {
 
       {/* Scheduled Billings Table */}
       {isLoading ? (
-        <div className="rounded-xl border border-[#ECE8E4] bg-white p-6 text-center text-[13px] text-[#6B645E]">
-          Memuat daftar jadwal tagihan...
-        </div>
+        <TableSkeleton rows={3} cols={6} />
+      ) : isError ? (
+        <ErrorState
+          title="Gagal memuat jadwal tagihan"
+          onRetry={() => refetch()}
+          isRetrying={isFetching}
+        />
       ) : filtered.length === 0 ? (
         <EmptyState
           title="Belum ada jadwal tagihan"

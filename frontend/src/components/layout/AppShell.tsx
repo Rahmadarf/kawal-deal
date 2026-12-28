@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
+  BookOpen,
   Briefcase,
   CalendarClock,
   ChevronDown,
@@ -91,6 +92,7 @@ interface AppShellProps {
   healthError?: boolean;
   userName?: string;
   userEmail?: string;
+  onOpenGuide?: () => void;
   onLogout: () => void;
   children: ReactNode;
 }
@@ -103,6 +105,7 @@ export function AppShell({
   healthError,
   userName = "KawalDeal Studio",
   userEmail = "demo@kawaldeal.id",
+  onOpenGuide,
   onLogout,
   children,
 }: AppShellProps) {
@@ -461,7 +464,19 @@ export function AppShell({
               </span>
             </nav>
 
-            <div className="relative">
+            <div className="flex items-center gap-2">
+              {onOpenGuide && (
+                <button
+                  type="button"
+                  onClick={onOpenGuide}
+                  className="inline-flex items-center gap-1.5 rounded-md border border-[#ECE8E4] bg-white px-2.5 py-1 text-xs font-medium text-[#6B645E] transition-colors hover:border-[#BFDBFE] hover:bg-[#EFF6FF] hover:text-[#1D4ED8]"
+                >
+                  <BookOpen className="h-3.5 w-3.5" />
+                  Panduan
+                </button>
+              )}
+
+              <div className="relative">
               <button
                 type="button"
                 onClick={() => setHealthOpen((prev) => !prev)}
@@ -544,6 +559,7 @@ export function AppShell({
                   </motion.div>
                 )}
               </AnimatePresence>
+              </div>
             </div>
           </div>
 

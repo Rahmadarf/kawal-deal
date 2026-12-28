@@ -10,7 +10,9 @@ import {
 } from "@/lib/utils";
 import {
   Button,
+  CardSkeleton,
   EmptyState,
+  ErrorState,
   SegmentedTabs,
   StatusChip,
   type ChipTone,
@@ -25,7 +27,13 @@ interface ProjectsPageProps {
 export function ProjectsPage({ onStartNewBrief }: ProjectsPageProps) {
   const [filter, setFilter] = useState<ProjectFilter>("all");
   const [searchQuery, setSearchQuery] = useState("");
-  const { data: projects = [], isLoading } = useQuery({
+  const {
+    data: projects = [],
+    isLoading,
+    isError,
+    isFetching,
+    refetch,
+  } = useQuery({
     queryKey: ["projects"],
     queryFn: api.listProjects,
   });
@@ -101,9 +109,13 @@ export function ProjectsPage({ onStartNewBrief }: ProjectsPageProps) {
       </div>
 
       {isLoading ? (
-        <div className="rounded-xl border border-[#ECE8E4] bg-white p-6 text-center text-[13px] text-[#6B645E]">
-          Memuat daftar proyek...
-        </div>
+        <CardSkeleton count={2} />
+      ) : isError ? (
+        <ErrorState
+          title="Gagal memuat daftar proyek"
+          onRetry={() => refetch()}
+          isRetrying={isFetching}
+        />
       ) : filtered.length === 0 ? (
         <EmptyState
           title={

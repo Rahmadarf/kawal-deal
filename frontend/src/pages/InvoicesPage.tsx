@@ -13,8 +13,10 @@ import {
   AnimatedIDR,
   Button,
   EmptyState,
+  ErrorState,
   SegmentedTabs,
   StatusChip,
+  TableSkeleton,
   type ChipTone,
 } from "@/components/ui/primitives";
 
@@ -36,7 +38,13 @@ export function InvoicesPage({
   const [page, setPage] = useState(1);
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
-  const { data: invoices = [], isLoading } = useQuery({
+  const {
+    data: invoices = [],
+    isLoading,
+    isError,
+    isFetching,
+    refetch,
+  } = useQuery({
     queryKey: ["invoices"],
     queryFn: () => api.listInvoices(),
   });
@@ -187,9 +195,13 @@ export function InvoicesPage({
 
       {/* Table */}
       {isLoading ? (
-        <div className="rounded-xl border border-[#ECE8E4] bg-white p-6 text-center text-[13px] text-[#6B645E]">
-          Memuat daftar invoice...
-        </div>
+        <TableSkeleton rows={4} cols={6} />
+      ) : isError ? (
+        <ErrorState
+          title="Gagal memuat daftar invoice"
+          onRetry={() => refetch()}
+          isRetrying={isFetching}
+        />
       ) : filtered.length === 0 ? (
         <EmptyState
           title="Tidak ada invoice yang cocok"
