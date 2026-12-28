@@ -123,6 +123,28 @@ export function AppShell({
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [isResizing, setIsResizing] = useState(false);
   const lastExpandedWidthRef = useRef(DEFAULT_WIDTH);
+  const healthPopoverRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!healthOpen) return;
+    const handlePointerDown = (e: MouseEvent) => {
+      if (
+        healthPopoverRef.current &&
+        !healthPopoverRef.current.contains(e.target as Node)
+      ) {
+        setHealthOpen(false);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setHealthOpen(false);
+    };
+    document.addEventListener("mousedown", handlePointerDown);
+    window.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handlePointerDown);
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [healthOpen]);
 
   useEffect(() => {
     if (!isResizing) return;
@@ -486,7 +508,7 @@ export function AppShell({
                 </button>
               )}
 
-              <div className="relative">
+              <div ref={healthPopoverRef} className="relative">
               <button
                 type="button"
                 onClick={() => setHealthOpen((prev) => !prev)}
