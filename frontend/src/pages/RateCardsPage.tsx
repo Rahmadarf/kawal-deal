@@ -448,7 +448,7 @@ export function RateCardsPage() {
                 <tr key={c.id} className="hover:bg-[#F5F3F0]/50">
                   <td className="px-4 py-3">
                     <div className="flex items-center gap-2.5">
-                      <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#EFF6FF] text-xs font-semibold text-[#1D4ED8]">
+                      <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#EFF6FF] text-xs font-semibold text-[#1D4ED8]">
                         {getInitials(c.name)}
                       </span>
                       <span className="font-medium text-[#1C1917]">
