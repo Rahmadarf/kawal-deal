@@ -31,8 +31,10 @@ func main() {
 			db = pool
 			defer db.Close()
 			log.Println("[OK] Connected to PostgreSQL (Supabase)")
-			// Ensure auth column exists idempotently
+			// Ensure auth & OAuth columns exist idempotently
 			_, _ = db.Exec(context.Background(), `ALTER TABLE users ADD COLUMN IF NOT EXISTS password_hash TEXT NOT NULL DEFAULT ''`)
+			_, _ = db.Exec(context.Background(), `ALTER TABLE users ADD COLUMN IF NOT EXISTS auth_provider TEXT NOT NULL DEFAULT 'email'`)
+			_, _ = db.Exec(context.Background(), `ALTER TABLE users ADD COLUMN IF NOT EXISTS avatar_url TEXT NOT NULL DEFAULT ''`)
 		}
 	} else {
 		log.Println("[WARN] DATABASE_URL is empty. Fill backend/.env to enable PostgreSQL persistence.")
@@ -72,8 +74,11 @@ func main() {
 
 	api := e.Group("/api")
 	api.GET("/health", h.Health)
+	api.GET("/auth/providers", h.AuthProviders)
 	api.POST("/auth/register", h.Register)
 	api.POST("/auth/login", h.Login)
+	api.POST("/auth/google", h.GoogleAuth)
+	api.POST("/auth/github", h.GitHubAuth)
 	api.GET("/auth/me", h.AuthMe)
 	api.POST("/auth/demo-login", h.DemoLogin)
 	api.GET("/dashboard/summary", h.GetDashboardSummary)

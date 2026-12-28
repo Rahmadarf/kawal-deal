@@ -1,12 +1,16 @@
 package handlers
 
 import (
+	"bytes"
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"io"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -29,6 +33,7 @@ type authUserDTO struct {
 	Name         string `json:"name"`
 	Email        string `json:"email"`
 	BusinessName string `json:"business_name"`
+	AvatarURL    string `json:"avatar_url,omitempty"`
 }
 
 func (h *Handler) signJWT(u authUserDTO) (string, error) {
@@ -286,5 +291,295 @@ func (h *Handler) AuthMe(c echo.Context) error {
 	return c.JSON(http.StatusOK, map[string]any{
 		"user":      u,
 		"demo_mode": u.ID == DemoUserID,
+	})
+}
+
+// AuthProviders exposes public OAuth Client IDs so the frontend knows which providers are enabled.
+func (h *Handler) AuthProviders(c echo.Context) error {
+	googleID := strings.TrimSpace(h.Cfg.GoogleClientID)
+	githubID := strings.TrimSpace(h.Cfg.GitHubClientID)
+	githubSecret := strings.TrimSpace(h.Cfg.GitHubClientSecret)
+	return c.JSON(http.StatusOK, map[string]any{
+		"google_enabled":   googleID != "",
+		"google_client_id": googleID,
+		"github_enabled":   githubID != "" && githubSecret != "",
+		"github_client_id": githubID,
+	})
+}
+
+type googleAuthRequest struct {
+	Credential  string `json:"credential"`   // Google Identity Services ID token
+	AccessToken string `json:"access_token"` // Google OAuth2 access token (for custom button)
+}
+
+// GoogleAuth verifies a Google ID token or OAuth2 access token, upserts the user, and returns a KawalDeal JWT.
+func (h *Handler) GoogleAuth(c echo.Context) error {
+	if h.DB == nil {
+		return c.JSON(http.StatusServiceUnavailable, map[string]string{"error": "database not configured"})
+	}
+	if strings.TrimSpace(h.Cfg.GoogleClientID) == "" {
+		return c.JSON(http.StatusServiceUnavailable, map[string]string{"error": "Google OAuth belum dikonfigurasi di server (GOOGLE_CLIENT_ID kosong)"})
+	}
+
+	var req googleAuthRequest
+	if err := c.Bind(&req); err != nil {
+		return c.JSON(http.StatusBadRequest, map[string]string{"error": "invalid request body"})
+	}
+	req.Credential = strings.TrimSpace(req.Credential)
+	req.AccessToken = strings.TrimSpace(req.AccessToken)
+	if req.Credential == "" && req.AccessToken == "" {
+		return c.JSON(http.StatusBadRequest, map[string]string{"error": "credential atau access_token Google wajib dikirim"})
+	}
+
+	httpClient := &http.Client{Timeout: 10 * time.Second}
+	var email, fullName, avatarURL string
+
+	if req.Credential != "" {
+		endpoint := "https://oauth2.googleapis.com/tokeninfo?id_token=" + url.QueryEscape(req.Credential)
+		resp, err := httpClient.Get(endpoint)
+		if err != nil {
+			return c.JSON(http.StatusBadGateway, map[string]string{"error": "gagal menghubungi Google untuk verifikasi token"})
+		}
+		defer resp.Body.Close()
+		body, _ := io.ReadAll(resp.Body)
+		if resp.StatusCode != http.StatusOK {
+			return c.JSON(http.StatusUnauthorized, map[string]string{"error": "token Google tidak valid atau kedaluwarsa"})
+		}
+		var info struct {
+			Aud           string `json:"aud"`
+			Email         string `json:"email"`
+			EmailVerified string `json:"email_verified"`
+			Name          string `json:"name"`
+			Picture       string `json:"picture"`
+		}
+		if err := json.Unmarshal(body, &info); err != nil {
+			return c.JSON(http.StatusUnauthorized, map[string]string{"error": "gagal membaca respons Google"})
+		}
+		if info.Aud != strings.TrimSpace(h.Cfg.GoogleClientID) {
+			return c.JSON(http.StatusUnauthorized, map[string]string{"error": "Google Client ID tidak cocok"})
+		}
+		if info.Email == "" || (info.EmailVerified != "true" && info.EmailVerified != "1") {
+			return c.JSON(http.StatusUnauthorized, map[string]string{"error": "email Google belum terverifikasi"})
+		}
+		email = info.Email
+		fullName = info.Name
+		avatarURL = info.Picture
+	} else {
+		httpReq, _ := http.NewRequestWithContext(c.Request().Context(), http.MethodGet, "https://www.googleapis.com/oauth2/v3/userinfo", nil)
+		httpReq.Header.Set("Authorization", "Bearer "+req.AccessToken)
+		resp, err := httpClient.Do(httpReq)
+		if err != nil {
+			return c.JSON(http.StatusBadGateway, map[string]string{"error": "gagal menghubungi Google userinfo"})
+		}
+		defer resp.Body.Close()
+		body, _ := io.ReadAll(resp.Body)
+		if resp.StatusCode != http.StatusOK {
+			return c.JSON(http.StatusUnauthorized, map[string]string{"error": "access token Google tidak valid"})
+		}
+		var info struct {
+			Email         string `json:"email"`
+			EmailVerified bool   `json:"email_verified"`
+			Name          string `json:"name"`
+			Picture       string `json:"picture"`
+		}
+		if err := json.Unmarshal(body, &info); err != nil || info.Email == "" || !info.EmailVerified {
+			return c.JSON(http.StatusUnauthorized, map[string]string{"error": "profil Google tidak valid atau email belum terverifikasi"})
+		}
+		email = info.Email
+		fullName = info.Name
+		avatarURL = info.Picture
+	}
+
+	return h.completeOAuthLogin(c, "google", email, fullName, avatarURL)
+}
+
+type githubAuthRequest struct {
+	Code        string `json:"code"`
+	RedirectURI string `json:"redirect_uri"`
+}
+
+// GitHubAuth exchanges a GitHub OAuth authorization code, fetches user profile & verified email, and returns a KawalDeal JWT.
+func (h *Handler) GitHubAuth(c echo.Context) error {
+	if h.DB == nil {
+		return c.JSON(http.StatusServiceUnavailable, map[string]string{"error": "database not configured"})
+	}
+	clientID := strings.TrimSpace(h.Cfg.GitHubClientID)
+	clientSecret := strings.TrimSpace(h.Cfg.GitHubClientSecret)
+	if clientID == "" || clientSecret == "" {
+		return c.JSON(http.StatusServiceUnavailable, map[string]string{"error": "GitHub OAuth belum dikonfigurasi di server (GITHUB_CLIENT_ID / GITHUB_CLIENT_SECRET kosong)"})
+	}
+
+	var req githubAuthRequest
+	if err := c.Bind(&req); err != nil {
+		return c.JSON(http.StatusBadRequest, map[string]string{"error": "invalid request body"})
+	}
+	req.Code = strings.TrimSpace(req.Code)
+	if req.Code == "" {
+		return c.JSON(http.StatusBadRequest, map[string]string{"error": "code OAuth GitHub wajib dikirim"})
+	}
+
+	ctx := c.Request().Context()
+	httpClient := &http.Client{Timeout: 12 * time.Second}
+
+	// 1. Exchange code for GitHub access_token
+	tokenPayload := map[string]string{
+		"client_id":     clientID,
+		"client_secret": clientSecret,
+		"code":          req.Code,
+	}
+	if strings.TrimSpace(req.RedirectURI) != "" {
+		tokenPayload["redirect_uri"] = strings.TrimSpace(req.RedirectURI)
+	}
+	payloadBytes, _ := json.Marshal(tokenPayload)
+	tReq, _ := http.NewRequestWithContext(ctx, http.MethodPost, "https://github.com/login/oauth/access_token", bytes.NewReader(payloadBytes))
+	tReq.Header.Set("Content-Type", "application/json")
+	tReq.Header.Set("Accept", "application/json")
+
+	tResp, err := httpClient.Do(tReq)
+	if err != nil {
+		return c.JSON(http.StatusBadGateway, map[string]string{"error": "gagal menukar kode OAuth dengan GitHub"})
+	}
+	defer tResp.Body.Close()
+	tBody, _ := io.ReadAll(tResp.Body)
+
+	var tokRes struct {
+		AccessToken string `json:"access_token"`
+		Error       string `json:"error"`
+		ErrorDesc   string `json:"error_description"`
+	}
+	if err := json.Unmarshal(tBody, &tokRes); err != nil || tokRes.AccessToken == "" {
+		msg := "kode OAuth GitHub tidak valid atau sudah kedaluwarsa"
+		if tokRes.ErrorDesc != "" {
+			msg = tokRes.ErrorDesc
+		}
+		return c.JSON(http.StatusUnauthorized, map[string]string{"error": msg})
+	}
+
+	// 2. Fetch GitHub user profile
+	uReq, _ := http.NewRequestWithContext(ctx, http.MethodGet, "https://api.github.com/user", nil)
+	uReq.Header.Set("Authorization", "Bearer "+tokRes.AccessToken)
+	uReq.Header.Set("Accept", "application/vnd.github+json")
+	uReq.Header.Set("User-Agent", "KawalDeal-App")
+
+	uResp, err := httpClient.Do(uReq)
+	if err != nil {
+		return c.JSON(http.StatusBadGateway, map[string]string{"error": "gagal mengambil profil GitHub"})
+	}
+	defer uResp.Body.Close()
+	uBody, _ := io.ReadAll(uResp.Body)
+	if uResp.StatusCode != http.StatusOK {
+		return c.JSON(http.StatusUnauthorized, map[string]string{"error": "gagal memverifikasi akun GitHub"})
+	}
+
+	var ghUser struct {
+		ID        int64  `json:"id"`
+		Login     string `json:"login"`
+		Name      string `json:"name"`
+		Email     string `json:"email"`
+		AvatarURL string `json:"avatar_url"`
+	}
+	if err := json.Unmarshal(uBody, &ghUser); err != nil {
+		return c.JSON(http.StatusUnauthorized, map[string]string{"error": "gagal membaca profil GitHub"})
+	}
+
+	email := strings.TrimSpace(ghUser.Email)
+	// 3. If email is private on GitHub profile, query /user/emails
+	if email == "" {
+		eReq, _ := http.NewRequestWithContext(ctx, http.MethodGet, "https://api.github.com/user/emails", nil)
+		eReq.Header.Set("Authorization", "Bearer "+tokRes.AccessToken)
+		eReq.Header.Set("Accept", "application/vnd.github+json")
+		eReq.Header.Set("User-Agent", "KawalDeal-App")
+		if eResp, eErr := httpClient.Do(eReq); eErr == nil {
+			defer eResp.Body.Close()
+			if eResp.StatusCode == http.StatusOK {
+				eBody, _ := io.ReadAll(eResp.Body)
+				var emails []struct {
+					Email    string `json:"email"`
+					Primary  bool   `json:"primary"`
+					Verified bool   `json:"verified"`
+				}
+				if json.Unmarshal(eBody, &emails) == nil {
+					for _, em := range emails {
+						if em.Primary && em.Verified && em.Email != "" {
+							email = em.Email
+							break
+						}
+					}
+					if email == "" {
+						for _, em := range emails {
+							if em.Verified && em.Email != "" {
+								email = em.Email
+								break
+							}
+						}
+					}
+				}
+			}
+		}
+	}
+	if email == "" && ghUser.Login != "" {
+		email = fmt.Sprintf("%s@users.noreply.github.com", strings.ToLower(ghUser.Login))
+	}
+	if email == "" {
+		return c.JSON(http.StatusUnauthorized, map[string]string{"error": "tidak dapat menemukan email akun GitHub"})
+	}
+
+	fullName := strings.TrimSpace(ghUser.Name)
+	if fullName == "" {
+		fullName = ghUser.Login
+	}
+	return h.completeOAuthLogin(c, "github", email, fullName, ghUser.AvatarURL)
+}
+
+func (h *Handler) completeOAuthLogin(c echo.Context, provider, rawEmail, rawName, avatarURL string) error {
+	ctx := c.Request().Context()
+	email := strings.ToLower(strings.TrimSpace(rawEmail))
+	name := strings.TrimSpace(rawName)
+	if name == "" {
+		name = strings.Split(email, "@")[0]
+	}
+
+	var u authUserDTO
+	isNewAccount := false
+
+	err := h.DB.QueryRow(ctx,
+		`SELECT id, name, email, business_name, COALESCE(avatar_url, '')
+		 FROM users WHERE LOWER(email) = $1 LIMIT 1`,
+		email,
+	).Scan(&u.ID, &u.Name, &u.Email, &u.BusinessName, &u.AvatarURL)
+
+	if err != nil || u.ID == "" {
+		isNewAccount = true
+		u = authUserDTO{
+			ID:           uuid.NewString(),
+			Name:         name,
+			Email:        email,
+			BusinessName: name + " Studio",
+			AvatarURL:    avatarURL,
+		}
+		_, insErr := h.DB.Exec(ctx,
+			`INSERT INTO users (id, name, email, business_name, password_hash, auth_provider, avatar_url)
+			 VALUES ($1, $2, $3, $4, '', $5, $6)`,
+			u.ID, u.Name, u.Email, u.BusinessName, provider, u.AvatarURL,
+		)
+		if insErr != nil {
+			return c.JSON(http.StatusInternalServerError, map[string]string{"error": "gagal menyimpan akun OAuth: " + insErr.Error()})
+		}
+	} else if avatarURL != "" && u.AvatarURL == "" {
+		u.AvatarURL = avatarURL
+		_, _ = h.DB.Exec(ctx, `UPDATE users SET avatar_url = $1 WHERE id = $2`, avatarURL, u.ID)
+	}
+
+	token, err := h.signJWT(u)
+	if err != nil {
+		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "gagal membuat sesi token"})
+	}
+
+	return c.JSON(http.StatusOK, map[string]any{
+		"token":          token,
+		"user":           u,
+		"demo_mode":      u.ID == DemoUserID,
+		"is_new_account": isNewAccount,
+		"provider":       provider,
 	})
 }
