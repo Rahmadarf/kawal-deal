@@ -144,11 +144,8 @@ function KawalDealWorkspace({
 
           {activePage === "projects" && (
             <ProjectsPage
-              onStartNewBrief={() =>
-                goToCommandCenterWithPreset(
-                  AGENT_PRESETS[0].trigger,
-                  AGENT_PRESETS[0].prompt
-                )
+              onCreateClientBrief={(prompt) =>
+                goToCommandCenterWithPreset("brief_intake", prompt)
               }
             />
           )}
