@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   BookOpen,
+  Bot,
   Briefcase,
   CalendarClock,
   ChevronDown,
@@ -21,7 +22,8 @@ export type NavPage =
   | "invoices"
   | "schedules"
   | "rate-cards"
-  | "notifications";
+  | "notifications"
+  | "telegram";
 
 interface NavItem {
   id: NavPage;
@@ -67,6 +69,12 @@ const NAV_ITEMS: NavItem[] = [
     shortLabel: "Log",
     icon: Send,
   },
+  {
+    id: "telegram",
+    label: "Integrasi Telegram",
+    shortLabel: "Telegram",
+    icon: Bot,
+  },
 ];
 
 const PAGE_TITLES: Record<NavPage, string> = {
@@ -76,6 +84,7 @@ const PAGE_TITLES: Record<NavPage, string> = {
   schedules: "Jadwal Tagihan",
   "rate-cards": "Rate Card & Klien",
   notifications: "Log Notifikasi",
+  telegram: "Integrasi Telegram",
 };
 
 const MIN_EXPANDED_WIDTH = 196;
@@ -573,7 +582,7 @@ export function AppShell({
       <nav
         data-tour="sidebar-nav-mobile"
         aria-label="Navigasi bawah"
-        className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-6 border-t border-[#ECE8E4] bg-white/95 px-1 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-1.5 shadow-[0_-4px_16px_rgba(28,25,23,0.06)] backdrop-blur-xs md:hidden"
+        className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-7 border-t border-[#ECE8E4] bg-white/95 px-1 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-1.5 shadow-[0_-4px_16px_rgba(28,25,23,0.06)] backdrop-blur-xs md:hidden"
       >
         {NAV_ITEMS.map((item) => {
           const Icon = item.icon;
