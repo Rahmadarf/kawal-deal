@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { AnimatePresence, motion } from "framer-motion";
 import { toast } from "sonner";
 import {
@@ -6,12 +7,36 @@ import {
   ArrowRight,
   Eye,
   EyeOff,
+  Loader2,
   ShieldCheck,
   Sparkles,
   X,
 } from "lucide-react";
 import { api, setAuthToken } from "@/lib/api";
 import { Button, SegmentedTabs } from "@/components/ui/primitives";
+
+declare global {
+  interface Window {
+    google?: {
+      accounts?: {
+        oauth2?: {
+          initTokenClient: (config: {
+            client_id: string;
+            scope: string;
+            callback: (response: {
+              access_token?: string;
+              error?: string;
+              error_description?: string;
+            }) => void;
+            error_callback?: (err: { type?: string; message?: string }) => void;
+          }) => {
+            requestAccessToken: (overrideConfig?: { prompt?: string }) => void;
+          };
+        };
+      };
+    };
+  }
+}
 
 export interface AuthUser {
   name: string;
@@ -41,7 +66,17 @@ export function AuthModal({
   const [password, setPassword] = useState("kawaldeal-demo");
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
+  const [oauthLoading, setOauthLoading] = useState<"google" | "github" | null>(
+    null
+  );
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const { data: providers } = useQuery({
+    queryKey: ["auth-providers"],
+    queryFn: api.getAuthProviders,
+    enabled: open,
+    staleTime: 60_000,
+  });
 
   useEffect(() => {
     if (open) {
@@ -100,40 +135,97 @@ export function AuthModal({
     }
   };
 
-  const handleSocialLogin = async (
-    provider: "Google" | "Facebook" | "Apple"
-  ) => {
-    setIsLoading(true);
+  const handleGoogleLogin = () => {
     setErrorMsg(null);
-    try {
-      const res = await api.demoLogin();
-      if (res.token) setAuthToken(res.token);
-      toast.success(`Berhasil masuk dengan ${provider}`, {
-        description: `Sesi aktif sebagai ${res.user.business_name} (Mode Demo).`,
-      });
-      onAuthenticated(
-        {
-          name: res.user.name,
-          email: res.user.email,
-          businessName: res.user.business_name,
-        },
-        mode === "register"
-      );
-    } catch {
-      toast.success(`Berhasil masuk dengan ${provider}`, {
-        description: "Sesi aktif sebagai KawalDeal Studio (Mode Demo).",
-      });
-      onAuthenticated(
-        {
-          name: "Raka Pratama (Demo)",
-          email: "demo@kawaldeal.id",
-          businessName: "KawalDeal Studio",
-        },
-        mode === "register"
-      );
-    } finally {
-      setIsLoading(false);
+    if (!providers?.google_enabled || !providers.google_client_id) {
+      const msg = "Login Google belum dikonfigurasi di server.";
+      setErrorMsg(msg);
+      toast.error(msg);
+      return;
     }
+
+    const oauth2 = window.google?.accounts?.oauth2;
+    if (!oauth2) {
+      const msg =
+        "Skrip Google Identity Services belum termuat. Coba refresh halaman.";
+      setErrorMsg(msg);
+      toast.error(msg);
+      return;
+    }
+
+    setOauthLoading("google");
+    const tokenClient = oauth2.initTokenClient({
+      client_id: providers.google_client_id,
+      scope: "openid email profile",
+      callback: async (tokenResponse) => {
+        if (tokenResponse.error || !tokenResponse.access_token) {
+          setOauthLoading(null);
+          if (tokenResponse.error !== "access_denied") {
+            const msg =
+              tokenResponse.error_description ||
+              "Autentikasi Google dibatalkan atau gagal.";
+            setErrorMsg(msg);
+            toast.error("Login Google gagal", { description: msg });
+          }
+          return;
+        }
+
+        try {
+          const res = await api.loginWithGoogle(tokenResponse.access_token);
+          if (res.token) setAuthToken(res.token);
+          toast.success(
+            res.is_new_account
+              ? "Akun Google berhasil didaftarkan!"
+              : "Berhasil masuk dengan Google",
+            {
+              description: `Selamat datang, ${res.user.business_name}.`,
+            }
+          );
+          onAuthenticated(
+            {
+              name: res.user.name,
+              email: res.user.email,
+              businessName: res.user.business_name,
+            },
+            Boolean(res.is_new_account)
+          );
+        } catch (err) {
+          const msg =
+            err instanceof Error
+              ? err.message
+              : "Gagal memverifikasi akun Google di server.";
+          setErrorMsg(msg);
+          toast.error("Login Google gagal", { description: msg });
+        } finally {
+          setOauthLoading(null);
+        }
+      },
+      error_callback: () => {
+        setOauthLoading(null);
+      },
+    });
+
+    tokenClient.requestAccessToken();
+  };
+
+  const handleGitHubLogin = () => {
+    setErrorMsg(null);
+    if (!providers?.github_enabled || !providers.github_client_id) {
+      const msg = "Login GitHub belum dikonfigurasi di server.";
+      setErrorMsg(msg);
+      toast.error(msg);
+      return;
+    }
+
+    setOauthLoading("github");
+    const redirectUri = `${window.location.origin}/`;
+    const params = new URLSearchParams({
+      client_id: providers.github_client_id,
+      scope: "read:user user:email",
+      redirect_uri: redirectUri,
+      state: "github_oauth",
+    });
+    window.location.href = `https://github.com/login/oauth/authorize?${params.toString()}`;
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -209,6 +301,10 @@ export function AuthModal({
     }
   };
 
+  const busy = isLoading || oauthLoading !== null;
+  const googleReady = Boolean(providers?.google_enabled && providers.google_client_id);
+  const githubReady = Boolean(providers?.github_enabled && providers.github_client_id);
+
   return (
     <AnimatePresence>
       {open && (
@@ -274,7 +370,10 @@ export function AuthModal({
                 onChange={(nextMode) => {
                   setMode(nextMode);
                   setErrorMsg(null);
-                  if (nextMode === "register" && email === "demo@kawaldeal.id") {
+                  if (
+                    nextMode === "register" &&
+                    email === "demo@kawaldeal.id"
+                  ) {
                     setEmail("");
                     setPassword("");
                   }
@@ -290,7 +389,7 @@ export function AuthModal({
             {/* Compact 1-Row Demo Mode Trigger */}
             <button
               type="button"
-              disabled={isLoading}
+              disabled={busy}
               onClick={handleDemoLogin}
               className="mt-3.5 flex w-full items-center justify-between rounded-lg border border-[#BFDBFE] bg-[#EFF6FF] px-3 py-2 text-left text-[13px] font-semibold text-[#1D4ED8] transition-colors hover:bg-[#DBEAFE] disabled:opacity-50"
             >
@@ -301,36 +400,44 @@ export function AuthModal({
               <ArrowRight className="h-3.5 w-3.5 shrink-0" />
             </button>
 
-            {/* Social Login Buttons (Google, Facebook, Apple) */}
-            <div className="mt-2.5 grid grid-cols-3 gap-2">
+            {/* Real OAuth Buttons: Google & GitHub */}
+            <div className="mt-2.5 grid grid-cols-2 gap-2.5">
               <button
                 type="button"
-                disabled={isLoading}
-                onClick={() => handleSocialLogin("Google")}
-                className="inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-[#DAD5CF] bg-white px-2.5 text-xs font-semibold text-[#1C1917] transition-all duration-150 hover:bg-[#F5F3F0] active:scale-[0.98] disabled:opacity-50"
+                disabled={busy || (providers !== undefined && !googleReady)}
+                title={
+                  providers !== undefined && !googleReady
+                    ? "Google OAuth belum dikonfigurasi di server"
+                    : "Lanjutkan dengan Google"
+                }
+                onClick={handleGoogleLogin}
+                className="inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-[#DAD5CF] bg-white px-3 text-xs font-semibold text-[#1C1917] transition-all duration-150 hover:bg-[#F5F3F0] active:scale-[0.98] disabled:opacity-50"
               >
-                <GoogleIcon />
+                {oauthLoading === "google" ? (
+                  <Loader2 className="h-4 w-4 animate-spin text-[#1D4ED8]" />
+                ) : (
+                  <GoogleIcon />
+                )}
                 <span>Google</span>
               </button>
 
               <button
                 type="button"
-                disabled={isLoading}
-                onClick={() => handleSocialLogin("Facebook")}
-                className="inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-[#DAD5CF] bg-white px-2.5 text-xs font-semibold text-[#1C1917] transition-all duration-150 hover:bg-[#F5F3F0] active:scale-[0.98] disabled:opacity-50"
+                disabled={busy || (providers !== undefined && !githubReady)}
+                title={
+                  providers !== undefined && !githubReady
+                    ? "GitHub OAuth belum dikonfigurasi di server"
+                    : "Lanjutkan dengan GitHub"
+                }
+                onClick={handleGitHubLogin}
+                className="inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-[#DAD5CF] bg-white px-3 text-xs font-semibold text-[#1C1917] transition-all duration-150 hover:bg-[#F5F3F0] active:scale-[0.98] disabled:opacity-50"
               >
-                <FacebookIcon />
-                <span>Facebook</span>
-              </button>
-
-              <button
-                type="button"
-                disabled={isLoading}
-                onClick={() => handleSocialLogin("Apple")}
-                className="inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-[#DAD5CF] bg-white px-2.5 text-xs font-semibold text-[#1C1917] transition-all duration-150 hover:bg-[#F5F3F0] active:scale-[0.98] disabled:opacity-50"
-              >
-                <AppleIcon />
-                <span>Apple</span>
+                {oauthLoading === "github" ? (
+                  <Loader2 className="h-4 w-4 animate-spin text-[#1D4ED8]" />
+                ) : (
+                  <GitHubIcon />
+                )}
+                <span>GitHub</span>
               </button>
             </div>
 
@@ -440,7 +547,7 @@ export function AuthModal({
                 <Button
                   type="submit"
                   variant="primary"
-                  disabled={isLoading}
+                  disabled={busy}
                   className="mt-1 min-h-[40px] w-full"
                 >
                   {isLoading
@@ -488,23 +595,14 @@ function GoogleIcon() {
   );
 }
 
-function FacebookIcon() {
-  return (
-    <svg className="h-4 w-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
-      <path
-        fill="#1877F2"
-        d="M24 12.073C24 5.405 18.627 0 12 0S0 5.405 0 12.073C0 18.1 4.388 23.094 10.125 24v-8.437H7.078v-3.49h3.047V9.41c0-3.025 1.792-4.697 4.533-4.697 1.312 0 2.686.236 2.686.236v2.971H15.83c-1.491 0-1.956.93-1.956 1.886v2.267h3.328l-.532 3.49h-2.796V24C19.612 23.094 24 18.1 24 12.073z"
-      />
-    </svg>
-  );
-}
-
-function AppleIcon() {
+function GitHubIcon() {
   return (
     <svg className="h-4 w-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
       <path
         fill="#1C1917"
-        d="M17.05 20.28c-.98.95-2.05.8-3.08.35-1.09-.46-2.09-.48-3.24 0-1.44.62-2.2.44-3.06-.35C2.79 15.25 3.51 7.59 9.05 7.31c1.35.07 2.29.74 3.08.8 1.18-.24 2.31-.93 3.57-.84 1.51.12 2.65.72 3.4 1.8-3.12 1.87-2.38 5.98.48 7.13-.57 1.5-1.31 2.99-2.54 4.09zM12.03 7.25c-.15-2.23 1.66-4.07 3.74-4.25.29 2.58-2.34 4.5-3.74 4.25z"
+        fillRule="evenodd"
+        clipRule="evenodd"
+        d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0 0 24 12c0-6.63-5.37-12-12-12z"
       />
     </svg>
   );
