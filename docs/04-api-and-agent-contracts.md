@@ -30,7 +30,10 @@ Semua endpoint data di bawah mendukung isolasi per user melalui header `Authoriz
 | `GET` | `/api/rate-cards` | — | Daftar *rate card* milik user | `200 OK` |
 | `POST` | `/api/rate-cards` | `{ "service_name", "unit", "rate_idr", "description" }` | Tambah *rate card* baru (`rate_idr >= 0`) | `201 Created` |
 | `DELETE` | `/api/rate-cards/:id` | — | Hapus *rate card* berdasarkan ID | `200 OK` |
-| `GET` | `/api/projects` | — | Daftar proyek beserta `client_name`, `client_email`, dan array `milestones[]` | `200 OK` |
+| `GET` | `/api/clients` | — | Daftar klien milik user (`id`, `name`, `company`, `email`, `phone`, `created_at`) | `200 OK` |
+| `DELETE` | `/api/clients/:id` | — | Hapus klien berdasarkan ID (otomatis menghapus proyek & invoice terkait via cascade) | `200 OK` |
+| `GET` | `/api/projects` | — | Daftar proyek beserta `client_name`, `client_email`, `paid_amount_idr`, dan array `milestones[]` | `200 OK` |
+| `DELETE` | `/api/projects/:id` | — | Hapus proyek beserta seluruh terminnya berdasarkan ID | `200 OK` |
 | `GET` | `/api/invoices` | `?status=paid\|unpaid\|overdue` *(opsional)* | Daftar invoice beserta `client_name`, `client_email`, `client_phone`, `pdf_url`, dan `payment_url` | `200 OK` |
 | `GET` | `/api/notifications` | `?channel=email\|whatsapp` *(opsional)* | Riwayat pencatatan pemberitahuan Email & WhatsApp (`notification_logs`) | `200 OK` |
 | `GET` | `/api/scheduled-billings` | `?status=scheduled\|sent\|paid\|cancelled` *(opsional)* | Daftar jadwal penagihan otomatis (*Pre-Approved Schedule*) | `200 OK` |

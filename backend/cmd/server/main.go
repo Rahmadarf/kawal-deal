@@ -83,11 +83,14 @@ func main() {
 	api.POST("/auth/demo-login", h.DemoLogin)
 	api.GET("/dashboard/summary", h.GetDashboardSummary)
 
-	// Master Data (Rate Cards, Projects, Invoices)
+	// Master Data (Rate Cards, Clients, Projects, Invoices)
 	api.GET("/rate-cards", h.ListRateCards)
 	api.POST("/rate-cards", h.CreateRateCard)
 	api.DELETE("/rate-cards/:id", h.DeleteRateCard)
+	api.GET("/clients", h.ListClients)
+	api.DELETE("/clients/:id", h.DeleteClient)
 	api.GET("/projects", h.ListProjects)
+	api.DELETE("/projects/:id", h.DeleteProject)
 	api.GET("/invoices", h.ListInvoices)
 	api.GET("/notifications", h.ListNotifications)
 
