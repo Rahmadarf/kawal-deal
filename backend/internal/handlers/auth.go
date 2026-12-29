@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"bytes"
+	"context"
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/base64"
@@ -194,6 +195,7 @@ func (h *Handler) Register(c echo.Context) error {
 	if err != nil {
 		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "gagal membuat akun: " + err.Error()})
 	}
+	h.seedStarterRateCards(ctx, userID)
 
 	u := authUserDTO{
 		ID:           userID,
@@ -565,6 +567,7 @@ func (h *Handler) completeOAuthLogin(c echo.Context, provider, rawEmail, rawName
 		if insErr != nil {
 			return c.JSON(http.StatusInternalServerError, map[string]string{"error": "gagal menyimpan akun OAuth: " + insErr.Error()})
 		}
+		h.seedStarterRateCards(ctx, u.ID)
 	} else if avatarURL != "" && u.AvatarURL == "" {
 		u.AvatarURL = avatarURL
 		_, _ = h.DB.Exec(ctx, `UPDATE users SET avatar_url = $1 WHERE id = $2`, avatarURL, u.ID)
@@ -582,4 +585,31 @@ func (h *Handler) completeOAuthLogin(c echo.Context, provider, rawEmail, rawName
 		"is_new_account": isNewAccount,
 		"provider":       provider,
 	})
+}
+
+// seedStarterRateCards inserts 4 editable default rate cards for a newly registered user
+// so the AI Agent's quotation preset works immediately out of the box.
+func (h *Handler) seedStarterRateCards(ctx context.Context, userID string) {
+	if h.DB == nil || userID == "" {
+		return
+	}
+	type starter struct {
+		name string
+		unit string
+		rate int64
+		desc string
+	}
+	defaults := []starter{
+		{"Landing Page React / Vite", "project", 3500000, "Desain responsif, optimasi performa, form kontak"},
+		{"Backend REST API (Go + PostgreSQL)", "project", 5000000, "Arsitektur REST API, autentikasi, dokumentasi"},
+		{"Integrasi Payment Gateway (Midtrans)", "module", 1500000, "Snap payment link, webhook verifikasi otomatis"},
+		{"Desain UI/UX Sistem Dashboard", "project", 2500000, "Wireframe hingga high-fidelity prototype Figma"},
+	}
+	for _, d := range defaults {
+		_, _ = h.DB.Exec(ctx,
+			`INSERT INTO rate_cards (id, user_id, service_name, unit, rate_idr, description)
+			 VALUES ($1, $2, $3, $4, $5, $6)`,
+			uuid.NewString(), userID, d.name, d.unit, d.rate, d.desc,
+		)
+	}
 }
