@@ -233,6 +233,76 @@ func (h *Handler) ListProjects(c echo.Context) error {
 	return c.JSON(http.StatusOK, list)
 }
 
+func (h *Handler) DeleteProject(c echo.Context) error {
+	if h.DB == nil {
+		return c.JSON(http.StatusServiceUnavailable, map[string]string{"error": "database not configured"})
+	}
+
+	id := c.Param("id")
+	tag, err := h.DB.Exec(c.Request().Context(),
+		`DELETE FROM projects WHERE id = $1 AND user_id = $2`,
+		id, h.currentUserID(c),
+	)
+	if err != nil {
+		return c.JSON(http.StatusInternalServerError, map[string]string{"error": err.Error()})
+	}
+	if tag.RowsAffected() == 0 {
+		return c.JSON(http.StatusNotFound, map[string]string{"error": "proyek tidak ditemukan"})
+	}
+
+	return c.JSON(http.StatusOK, map[string]string{"status": "deleted"})
+}
+
+// --- Clients ---
+
+func (h *Handler) ListClients(c echo.Context) error {
+	if h.DB == nil {
+		return c.JSON(http.StatusOK, []models.Client{})
+	}
+
+	rows, err := h.DB.Query(c.Request().Context(),
+		`SELECT id, user_id, name, COALESCE(company, ''), email, COALESCE(phone, ''), created_at
+		 FROM clients
+		 WHERE user_id = $1
+		 ORDER BY created_at DESC`,
+		h.currentUserID(c),
+	)
+	if err != nil {
+		return c.JSON(http.StatusInternalServerError, map[string]string{"error": err.Error()})
+	}
+	defer rows.Close()
+
+	list := []models.Client{}
+	for rows.Next() {
+		var cl models.Client
+		if err := rows.Scan(&cl.ID, &cl.UserID, &cl.Name, &cl.Company, &cl.Email, &cl.Phone, &cl.CreatedAt); err == nil {
+			list = append(list, cl)
+		}
+	}
+
+	return c.JSON(http.StatusOK, list)
+}
+
+func (h *Handler) DeleteClient(c echo.Context) error {
+	if h.DB == nil {
+		return c.JSON(http.StatusServiceUnavailable, map[string]string{"error": "database not configured"})
+	}
+
+	id := c.Param("id")
+	tag, err := h.DB.Exec(c.Request().Context(),
+		`DELETE FROM clients WHERE id = $1 AND user_id = $2`,
+		id, h.currentUserID(c),
+	)
+	if err != nil {
+		return c.JSON(http.StatusInternalServerError, map[string]string{"error": err.Error()})
+	}
+	if tag.RowsAffected() == 0 {
+		return c.JSON(http.StatusNotFound, map[string]string{"error": "klien tidak ditemukan"})
+	}
+
+	return c.JSON(http.StatusOK, map[string]string{"status": "deleted"})
+}
+
 // --- Invoices ---
 
 func (h *Handler) ListInvoices(c echo.Context) error {

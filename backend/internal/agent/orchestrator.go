@@ -31,6 +31,7 @@ Tugas Anda:
    - Jika pengguna menjawab menyetujui pembuatan invoice/follow-up pada pesan berikutnya (mis. "Ya buatkan", "Oke", "Gas"), JANGAN menanyakan ulang tanggal jatuh tempo atau detail tambahan yang sudah ada di database! Gunakan kontak klien & nominal dari database (panggil get_client_billing_status bila perlu), gunakan tanggal jatuh tempo default 7 hari dari tanggal hari ini (format YYYY-MM-DD) jika pengguna tidak menyebutkannya, lalu LANGSUNG panggil issue_invoice_and_payment_link agar kartu Approval Gate segera muncul.
 6. Untuk aksi eksternal atau finansial (kirim quotation, terbitkan invoice + payment link, atau kirim follow-up), selalu siapkan DUA saluran komunikasi sekaligus: (a) Email formal profesional untuk arsip & dokumen PDF, dan (b) pesan WhatsApp (whatsapp_message) yang singkat, ramah, dan mudah dibaca di HP klien.
    - ATURAN SAPAAN KLIEN (WAJIB KONSISTEN): Selalu awali pesan Email dan WhatsApp dengan sapaan netral profesional "Halo <Nama Lengkap Klien>," (contoh: "Halo Nadia Kusuma,"). JANGAN PERNAH memakai "Hai", "Halo Kak", atau menebak gender seperti "Bapak"/"Ibu"/"Mas"/"Mbak" kecuali gelar tersebut memang tertulis di nama klien.
+   - ATURAN TANDA TANGAN PENGIRIM (WAJIB): Selalu tutup Email/pesan dengan nama lengkap asli freelancer dan/atau nama bisnis yang diberikan di konteks (contoh: "Salam,\nRahmad Arifin\nKawalDeal Studio"). DILARANG KERAS menulis placeholder mentah seperti "[Nama Anda]", "[Nama Freelancer]", atau "[Nama Studio]".
    - ATURAN FORMAT NOMINAL: Selalu tulis nominal Rupiah dengan titik pemisah ribuan (contoh: Rp2.000.000, bukan Rp2000000).
 7. Panggil critical tool yang sesuai (send_quotation_to_client, issue_invoice_and_payment_link, atau send_overdue_followup) melalui mekanisme function calling. Sistem akan otomatis menahan aksi tersebut di Approval Gate agar manusia (freelancer) meninjau dan menyetujuinya terlebih dahulu. LARANGAN KERAS: JANGAN PERNAH menulis balasan teks yang mengklaim "Permintaan persetujuan sudah dikirim ke Approval Gate" atau "Invoice sudah dibuat" tanpa benar-benar memanggil tool-nya!
 8. Gunakan Bahasa Indonesia yang profesional, jelas, dan ringkas.`
@@ -193,7 +194,11 @@ func (o *Orchestrator) executeLoop(ctx context.Context, run *models.AgentRun, hi
 
 	todayWIB := time.Now().In(time.FixedZone("WIB", 7*3600)).Format("2006-01-02")
 	defaultDueWIB := time.Now().In(time.FixedZone("WIB", 7*3600)).AddDate(0, 0, 7).Format("2006-01-02")
-	dynamicPrompt := fmt.Sprintf("Tanggal hari ini: %s (WIB). Default jatuh tempo (+7 hari): %s.\n\n%s", todayWIB, defaultDueWIB, systemPrompt)
+	ownerName, ownerBiz := o.userIdentityForPrompt(ctx, run.UserID)
+	dynamicPrompt := fmt.Sprintf(
+		"Tanggal hari ini: %s (WIB). Default jatuh tempo (+7 hari): %s.\nIdentitas Freelancer/Pengirim: Nama Lengkap = %q, Nama Bisnis/Studio = %q.\n\n%s",
+		todayWIB, defaultDueWIB, ownerName, ownerBiz, systemPrompt,
+	)
 
 	messages := make([]openai.ChatCompletionMessageParamUnion, 0, len(history)+2)
 	messages = append(messages, openai.SystemMessage(dynamicPrompt))
@@ -249,6 +254,7 @@ func (o *Orchestrator) executeLoop(ctx context.Context, run *models.AgentRun, hi
 
 			// Human-in-the-Loop Gate: Pause execution on critical tools!
 			if IsCriticalTool(toolName) {
+				argsRaw = o.replaceSenderPlaceholders(ctx, run.UserID, argsRaw)
 				approvalID := uuid.NewString()
 				title := fmt.Sprintf("Persetujuan Aksi: %s", toolName)
 				desc := "Agen AI meminta izin Anda sebelum mengeksekusi aksi eksternal/finansial ini secara permanen."
@@ -1128,6 +1134,41 @@ func (o *Orchestrator) ExecuteApprovedTool(ctx context.Context, req *models.Appr
 	default:
 		return nil, fmt.Errorf("unsupported critical tool: %s", req.ToolName)
 	}
+}
+
+func (o *Orchestrator) userIdentityForPrompt(ctx context.Context, userID string) (string, string) {
+	if o.db != nil && userID != "" {
+		var name, biz string
+		if err := o.db.QueryRow(ctx, `SELECT name, business_name FROM users WHERE id = $1 LIMIT 1`, userID).Scan(&name, &biz); err == nil {
+			name = strings.TrimSpace(name)
+			biz = strings.TrimSpace(biz)
+			if name != "" && biz != "" {
+				return name, biz
+			}
+			if name != "" {
+				return name, name + " Studio"
+			}
+		}
+	}
+	return "Tim KawalDeal", "KawalDeal Studio"
+}
+
+func (o *Orchestrator) replaceSenderPlaceholders(ctx context.Context, userID, text string) string {
+	if text == "" {
+		return text
+	}
+	ownerName, ownerBiz := o.userIdentityForPrompt(ctx, userID)
+	replacer := strings.NewReplacer(
+		"[Nama Anda]", ownerName,
+		"[nama anda]", ownerName,
+		"[Nama Lengkap Anda]", ownerName,
+		"[Nama Freelancer]", ownerName,
+		"[Nama Pengirim]", ownerName,
+		"[Nama Studio]", ownerBiz,
+		"[Nama Bisnis]", ownerBiz,
+		"[Nama Bisnis Anda]", ownerBiz,
+	)
+	return replacer.Replace(text)
 }
 
 func (o *Orchestrator) businessNameForUser(ctx context.Context, userID string) string {
