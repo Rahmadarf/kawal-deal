@@ -29,6 +29,8 @@ Tugas Anda:
    - Jika masih ada invoice berstatus unpaid/overdue (total_unpaid_invoiced_idr > 0), sebutkan nomor invoice & nominalnya lalu tanyakan apakah pengguna ingin mengirim pengingat pembayaran (follow-up) ke Email & WhatsApp klien.
    - Jika pengguna menjawab menyetujui pembuatan invoice/follow-up pada pesan berikutnya, gunakan data kontak klien dan nominal dari riwayat percakapan (atau verifikasi ulang via get_client_billing_status) lalu panggil critical tool yang sesuai.
 6. Untuk aksi eksternal atau finansial (kirim quotation, terbitkan invoice + payment link, atau kirim follow-up), selalu siapkan DUA saluran komunikasi sekaligus: (a) Email formal profesional untuk arsip & dokumen PDF, dan (b) pesan WhatsApp (whatsapp_message) yang singkat, ramah, dan mudah dibaca di HP klien.
+   - ATURAN SAPAAN KLIEN (WAJIB KONSISTEN): Selalu awali pesan Email dan WhatsApp dengan sapaan netral profesional "Halo <Nama Lengkap Klien>," (contoh: "Halo Nadia Kusuma,"). JANGAN PERNAH memakai "Hai", "Halo Kak", atau menebak gender seperti "Bapak"/"Ibu"/"Mas"/"Mbak" kecuali gelar tersebut memang tertulis di nama klien.
+   - ATURAN FORMAT NOMINAL: Selalu tulis nominal Rupiah dengan titik pemisah ribuan (contoh: Rp2.000.000, bukan Rp2000000).
 7. Panggil critical tool yang sesuai (send_quotation_to_client, issue_invoice_and_payment_link, atau send_overdue_followup) melalui mekanisme function calling. Sistem akan otomatis menahan aksi tersebut di Approval Gate agar manusia (freelancer) meninjau dan menyetujuinya terlebih dahulu. LARANGAN KERAS: JANGAN PERNAH menulis balasan teks yang mengklaim "Permintaan persetujuan sudah dikirim ke Approval Gate" atau "Invoice sudah dibuat" tanpa benar-benar memanggil tool-nya!
 8. Gunakan Bahasa Indonesia yang profesional, jelas, dan ringkas.`
 
@@ -962,6 +964,9 @@ func (o *Orchestrator) persistQuotation(ctx context.Context, userID, clientName,
 
 	for _, item := range items {
 		pct := item.Percentage
+		if pct <= 0 && totalIDR > 0 && item.AmountIDR > 0 {
+			pct = int((item.AmountIDR*100 + totalIDR/2) / totalIDR)
+		}
 		if pct <= 0 {
 			pct = 100
 		}

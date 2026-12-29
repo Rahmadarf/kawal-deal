@@ -138,18 +138,19 @@ func (s *BillingScheduler) processDueBillings(ctx context.Context) {
 			milestoneLabel = fmt.Sprintf("%s (x%d)", item.orderItem, item.quantity)
 		}
 
-		emailSubject := fmt.Sprintf("Invoice Tagihan: %s — KawalDeal Studio", item.orderItem)
+		formattedAmount := services.FormatIDR(item.totalIDR)
+		emailSubject := fmt.Sprintf("Invoice Tagihan: %s — KawalDeal", item.orderItem)
 		emailBody := fmt.Sprintf(
-			"<p>Halo %s,</p><p>Berikut kami kirimkan tagihan terjadwal untuk <strong>%s</strong> sebesar <strong>Rp%d</strong> dengan jatuh tempo <strong>%s</strong>.</p>",
-			item.clientName, milestoneLabel, item.totalIDR, item.dueDate,
+			"<p>Halo %s,</p><p>Berikut kami kirimkan tagihan terjadwal untuk <strong>%s</strong> sebesar <strong>%s</strong> dengan jatuh tempo <strong>%s</strong>.</p>",
+			item.clientName, milestoneLabel, formattedAmount, item.dueDate,
 		)
 		if item.notes != "" {
 			emailBody += fmt.Sprintf("<p>Catatan: %s</p>", item.notes)
 		}
 
 		waMsg := fmt.Sprintf(
-			"Halo %s, tagihan terjadwal untuk *%s* sebesar *Rp%d* (jatuh tempo %s) telah diterbitkan dan dokumen PDF-nya dikirim ke email Anda.",
-			item.clientName, milestoneLabel, item.totalIDR, item.dueDate,
+			"Halo %s, tagihan terjadwal untuk *%s* sebesar *%s* (jatuh tempo %s) telah diterbitkan dan dokumen PDF-nya dikirim ke email Anda.",
+			item.clientName, milestoneLabel, formattedAmount, item.dueDate,
 		)
 
 		payloadBytes, _ := json.Marshal(map[string]any{

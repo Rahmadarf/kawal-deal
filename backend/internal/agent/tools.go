@@ -114,7 +114,7 @@ func ToolDefinitions() []openai.ChatCompletionToolParam {
 						"total_idr":        map[string]any{"type": "integer"},
 						"email_subject":    map[string]any{"type": "string"},
 						"email_body":       map[string]any{"type": "string"},
-						"whatsapp_message": map[string]any{"type": "string", "description": "Pesan notifikasi singkat dan ramah untuk WhatsApp klien"},
+						"whatsapp_message": map[string]any{"type": "string", "description": "Pesan notifikasi singkat untuk WhatsApp klien. WAJIB diawali 'Halo <Nama Lengkap Klien>,' tanpa menebak gelar Bapak/Ibu/Kak, dan format nominal pakai titik ribuan (mis. Rp5.000.000)."},
 						"items": map[string]any{
 							"type": "array",
 							"items": map[string]any{
@@ -148,7 +148,7 @@ func ToolDefinitions() []openai.ChatCompletionToolParam {
 						"due_date":         map[string]any{"type": "string", "description": "YYYY-MM-DD"},
 						"email_subject":    map[string]any{"type": "string"},
 						"email_body":       map[string]any{"type": "string"},
-						"whatsapp_message": map[string]any{"type": "string", "description": "Pesan notifikasi singkat berisi info tagihan untuk WhatsApp klien"},
+						"whatsapp_message": map[string]any{"type": "string", "description": "Pesan notifikasi singkat berisi info tagihan untuk WhatsApp klien. WAJIB diawali 'Halo <Nama Lengkap Klien>,' tanpa menebak gelar Bapak/Ibu/Kak, dan format nominal pakai titik ribuan (mis. Rp2.000.000)."},
 					},
 					"required": []string{"client_name", "client_email", "client_phone", "project_title", "milestone_name", "amount_idr", "due_date", "email_subject", "email_body", "whatsapp_message"},
 				},
@@ -168,7 +168,7 @@ func ToolDefinitions() []openai.ChatCompletionToolParam {
 						"tone":             map[string]any{"type": "string", "enum": []string{"friendly", "professional", "firm"}},
 						"email_subject":    map[string]any{"type": "string"},
 						"email_body":       map[string]any{"type": "string"},
-						"whatsapp_message": map[string]any{"type": "string", "description": "Pesan pengingat singkat sesuai tone untuk WhatsApp klien"},
+						"whatsapp_message": map[string]any{"type": "string", "description": "Pesan pengingat singkat sesuai tone untuk WhatsApp klien. WAJIB diawali 'Halo <Nama Lengkap Klien>,' tanpa menebak gelar Bapak/Ibu/Kak, dan format nominal pakai titik ribuan."},
 						"payment_url":      map[string]any{"type": "string"},
 					},
 					"required": []string{"invoice_number", "client_name", "client_email", "client_phone", "tone", "email_subject", "email_body", "whatsapp_message"},

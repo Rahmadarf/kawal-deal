@@ -180,6 +180,11 @@ func (s *PDFService) GenerateDocumentPDF(in DocumentPDFInput) ([]byte, error) {
 	return doc.GetBytes(), nil
 }
 
+// FormatIDR formats an integer IDR amount with dot thousand separators (e.g. "Rp2.000.000").
+func FormatIDR(amount int64) string {
+	return formatIDR(amount)
+}
+
 func formatIDR(amount int64) string {
 	s := fmt.Sprintf("%d", amount)
 	n := len(s)
