@@ -365,11 +365,11 @@ func (r *TelegramRunner) sendSummary(ctx context.Context, chatID int64) {
 
 	msg := fmt.Sprintf(
 		"Ringkasan Cashflow KawalDeal\n\n"+
-			"• Total Masuk (Paid): Rp%d\n"+
-			"• Menunggu Bayar: Rp%d\n"+
-			"• Jatuh Tempo (Overdue): Rp%d\n"+
+			"• Total Masuk (Paid): %s\n"+
+			"• Menunggu Bayar: %s\n"+
+			"• Jatuh Tempo (Overdue): %s\n"+
 			"• Approval Gate Pending: %d aksi",
-		paid, pending, overdue, pendingApprovals,
+		services.FormatIDR(paid), services.FormatIDR(pending), services.FormatIDR(overdue), pendingApprovals,
 	)
 	_ = r.tg.SendMessage(ctx, chatID, msg)
 }

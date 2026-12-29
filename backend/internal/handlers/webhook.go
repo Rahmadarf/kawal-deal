@@ -209,8 +209,8 @@ func (h *Handler) dispatchPaidNotifications(userID, clientID, invID, invNum, cli
 	// 1. Auto-WA konfirmasi lunas ke klien via Fonnte + catat di notification_logs
 	if autoWA && clientPhone != "" && h.WhatsApp != nil {
 		waMsg := fmt.Sprintf(
-			"Halo %s,\n\nTerima kasih! Pembayaran Anda untuk invoice *%s* sebesar *Rp%d* telah kami terima dan berstatus *LUNAS*.\n\nStatus tagihan Anda di sistem KawalDeal sudah otomatis diperbarui. Terima kasih atas kepercayaannya!",
-			clientName, invNum, amountIDR,
+			"Halo %s,\n\nTerima kasih! Pembayaran Anda untuk invoice *%s* sebesar *%s* telah kami terima dan berstatus *LUNAS*.\n\nStatus tagihan Anda di sistem KawalDeal sudah otomatis diperbarui. Terima kasih atas kepercayaannya!",
+			clientName, invNum, services.FormatIDR(amountIDR),
 		)
 		waRef, waErr := h.WhatsApp.Send(bgCtx, services.SendWhatsAppInput{
 			To:      clientPhone,
@@ -241,7 +241,7 @@ func (h *Handler) dispatchPaidNotifications(userID, clientID, invID, invNum, cli
 	if h.Telegram != nil && h.Telegram.IsConfigured() {
 		targetChatID := h.Telegram.TargetChatIDForUser(userID)
 		if err := h.Telegram.SendMessage(bgCtx, targetChatID,
-			fmt.Sprintf("💰 Pembayaran Masuk! Invoice %s (%s) sebesar Rp%d telah LUNAS via Midtrans.%s", invNum, clientName, amountIDR, waSentNote),
+			fmt.Sprintf("💰 Pembayaran Masuk! Invoice %s (%s) sebesar %s telah LUNAS via Midtrans.%s", invNum, clientName, services.FormatIDR(amountIDR), waSentNote),
 		); err != nil {
 			log.Printf("[WARN] Telegram paid alert failed for %s: %v", invNum, err)
 		}
