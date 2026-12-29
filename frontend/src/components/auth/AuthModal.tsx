@@ -135,6 +135,19 @@ export function AuthModal({
     }
   };
 
+  const startGoogleRedirect = (clientId: string) => {
+    const redirectUri = window.location.origin;
+    const params = new URLSearchParams({
+      client_id: clientId,
+      redirect_uri: redirectUri,
+      response_type: "token",
+      scope: "openid email profile",
+      state: "google_oauth",
+      prompt: "select_account",
+    });
+    window.location.href = `https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`;
+  };
+
   const handleGoogleLogin = () => {
     setErrorMsg(null);
     if (!providers?.google_enabled || !providers.google_client_id) {
@@ -144,18 +157,18 @@ export function AuthModal({
       return;
     }
 
+    const clientId = providers.google_client_id;
+    setOauthLoading("google");
+
+    // If GIS script is blocked (e.g. adblocker) or not loaded, fall back directly to full-page redirect
     const oauth2 = window.google?.accounts?.oauth2;
     if (!oauth2) {
-      const msg =
-        "Skrip Google Identity Services belum termuat. Coba refresh halaman.";
-      setErrorMsg(msg);
-      toast.error(msg);
+      startGoogleRedirect(clientId);
       return;
     }
 
-    setOauthLoading("google");
     const tokenClient = oauth2.initTokenClient({
-      client_id: providers.google_client_id,
+      client_id: clientId,
       scope: "openid email profile",
       callback: async (tokenResponse) => {
         if (tokenResponse.error || !tokenResponse.access_token) {
@@ -200,7 +213,12 @@ export function AuthModal({
           setOauthLoading(null);
         }
       },
-      error_callback: () => {
+      error_callback: (err) => {
+        // Automatic fallback to full-page OAuth redirect when browser blocks popups
+        if (err?.type === "popup_failed_to_open" || err?.type === "unknown") {
+          startGoogleRedirect(clientId);
+          return;
+        }
         setOauthLoading(null);
       },
     });
