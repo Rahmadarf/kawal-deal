@@ -231,6 +231,65 @@ function RootRouter() {
   const [authMode, setAuthMode] = useState<"login" | "register">("login");
   const [shouldStartTour, setShouldStartTour] = useState(false);
   const githubHandledRef = useRef(false);
+  const googleHandledRef = useRef(false);
+
+  // Handle Google OAuth redirect fallback callback (#access_token=...&state=google_oauth)
+  useEffect(() => {
+    const rawHash = window.location.hash.replace(/^#/, "");
+    if (!rawHash || googleHandledRef.current) return;
+    const params = new URLSearchParams(rawHash);
+    if (params.get("state") !== "google_oauth") return;
+
+    googleHandledRef.current = true;
+    const accessToken = params.get("access_token");
+    const oauthErr = params.get("error");
+    window.history.replaceState(
+      {},
+      document.title,
+      window.location.pathname + window.location.search
+    );
+
+    if (oauthErr || !accessToken) {
+      if (oauthErr && oauthErr !== "access_denied") {
+        toast.error("Login Google gagal", { description: oauthErr });
+      }
+      return;
+    }
+
+    const toastId = toast.loading("Memverifikasi akun Google...");
+    api
+      .loginWithGoogle(accessToken)
+      .then((res) => {
+        if (res.token) setAuthToken(res.token);
+        toast.success(
+          res.is_new_account
+            ? "Akun Google berhasil didaftarkan!"
+            : "Berhasil masuk dengan Google",
+          {
+            id: toastId,
+            description: `Selamat datang, ${res.user.business_name}.`,
+          }
+        );
+        enterAuthenticated(
+          {
+            name: res.user.name,
+            email: res.user.email,
+            businessName: res.user.business_name,
+          },
+          Boolean(res.is_new_account)
+        );
+      })
+      .catch((err) => {
+        toast.error("Login Google gagal", {
+          id: toastId,
+          description:
+            err instanceof Error
+              ? err.message
+              : "Gagal memverifikasi akun Google di server.",
+        });
+      });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // Handle GitHub OAuth redirect callback (?code=...&state=github_oauth)
   useEffect(() => {
