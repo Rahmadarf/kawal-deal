@@ -94,6 +94,16 @@ export interface CreateRateCardInput {
   description: string;
 }
 
+export interface Client {
+  id: string;
+  user_id?: string;
+  name: string;
+  company?: string;
+  email: string;
+  phone?: string;
+  created_at?: string;
+}
+
 export interface Milestone {
   id: string;
   project_id: string;
@@ -507,7 +517,16 @@ export const api = {
     request<{ status: string }>(`/rate-cards/${id}`, {
       method: "DELETE",
     }),
+  listClients: () => request<Client[]>("/clients"),
+  deleteClient: (id: string) =>
+    request<{ status: string }>(`/clients/${id}`, {
+      method: "DELETE",
+    }),
   listProjects: () => request<ProjectWithDetails[]>("/projects"),
+  deleteProject: (id: string) =>
+    request<{ status: string }>(`/projects/${id}`, {
+      method: "DELETE",
+    }),
   listInvoices: (status?: string) =>
     request<Invoice[]>(
       status && status !== "all" ? `/invoices?status=${status}` : "/invoices"
