@@ -391,149 +391,161 @@ function PendingApprovalEditor({
         </span>
       </div>
 
-      {/* Client & Editable Amount Strip */}
-      <div className="mt-4 grid gap-3 rounded-lg bg-[#F5F3F0] p-3.5 sm:grid-cols-2 xl:grid-cols-4">
-        <div className="min-w-0 space-y-1.5">
-          <div className="flex items-center justify-between gap-2">
-            <label className="text-xs font-medium text-[#6B645E]">Klien</label>
-            {projects.length > 0 && (
-              <select
-                aria-label="Pilih klien dari daftar proyek"
-                defaultValue=""
-                onChange={(e) => {
-                  if (e.target.value) {
-                    handleSelectExistingProject(e.target.value);
-                    e.target.value = "";
-                  }
-                }}
-                className="max-w-[130px] cursor-pointer truncate rounded border border-[#E5E0DA] bg-white px-1.5 py-0.5 text-[11px] font-medium text-[#1D4ED8] focus:border-[#1D4ED8] focus:outline-none"
-              >
-                <option value="">Pilih klien...</option>
-                {projects.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.client_name} — {p.title}
-                  </option>
-                ))}
-              </select>
-            )}
-          </div>
-          <input
-            type="text"
-            value={clientName}
-            onChange={(e) => updateField("client_name", e.target.value)}
-            placeholder="Nama klien"
-            className="h-8 w-full rounded-md border border-[#E5E0DA] bg-white px-2.5 text-sm font-semibold text-[#1C1917] focus:border-[#1D4ED8] focus:outline-none"
-          />
-          <input
-            type="text"
-            value={projectTitle}
-            onChange={(e) => updateField("project_title", e.target.value)}
-            placeholder="Nama proyek (opsional)"
-            className="h-7 w-full rounded-md border border-[#E5E0DA] bg-white px-2.5 text-xs text-[#6B645E] focus:border-[#1D4ED8] focus:text-[#1C1917] focus:outline-none"
-          />
-        </div>
-
-        {/* Quotation Split Items */}
-        {items.length > 0 &&
-          items.slice(0, 2).map((item, idx) => (
-            <div key={`${item.name}-${idx}`}>
-              <label className="block text-xs font-medium text-[#6B645E]">
-                {item.name}
-                {item.percentage !== undefined ? ` (${item.percentage}%)` : ""}
-              </label>
-              <CurrencyInput
-                value={Number(item.amount_idr) || 0}
-                onChange={(val) => updateItemAmount(idx, val)}
-                ariaLabel={item.name}
-                className="mt-1 h-8"
-              />
-            </div>
-          ))}
-
-        {/* Invoice Single Amount + Due Date */}
-        {items.length === 0 &&
-          (draft.amount_idr !== undefined || draft.total_idr !== undefined) && (
-            <>
-              <div>
-                <label className="block text-xs font-medium text-[#6B645E]">
-                  Nominal tagihan
-                </label>
-                <CurrencyInput
-                  value={currentTotal}
-                  onChange={(val) => {
-                    if (draft.amount_idr !== undefined) {
-                      updateField("amount_idr", val);
-                    } else {
-                      updateField("total_idr", val);
+      {/* Client & Editable Amount Strip (2 clean aligned rows — zero overlap at any width) */}
+      <div className="mt-4 rounded-lg bg-[#F5F3F0] p-3.5">
+        {/* Row 1: Client + Project */}
+        <div className="grid items-end gap-3 sm:grid-cols-2">
+          <div className="min-w-0">
+            <div className="mb-1 flex min-h-[24px] items-center justify-between gap-2">
+              <label className="text-xs font-medium text-[#6B645E]">Klien</label>
+              {projects.length > 0 && (
+                <select
+                  aria-label="Pilih klien dari daftar proyek"
+                  defaultValue=""
+                  onChange={(e) => {
+                    if (e.target.value) {
+                      handleSelectExistingProject(e.target.value);
+                      e.target.value = "";
                     }
                   }}
-                  ariaLabel="Nominal tagihan"
-                  className="mt-1 h-8"
+                  className="max-w-[155px] cursor-pointer truncate rounded border border-[#E5E0DA] bg-white px-2 py-0.5 text-[11px] font-medium text-[#1D4ED8] focus:border-[#1D4ED8] focus:outline-none"
+                >
+                  <option value="">Pilih klien...</option>
+                  {projects.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.client_name} — {p.title}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </div>
+            <input
+              type="text"
+              value={clientName}
+              onChange={(e) => updateField("client_name", e.target.value)}
+              placeholder="Nama klien"
+              className="kd-input h-9 w-full bg-white px-2.5 text-sm font-semibold text-[#1C1917]"
+            />
+          </div>
+
+          <div className="min-w-0">
+            <label className="mb-1 flex min-h-[24px] items-center text-xs font-medium text-[#6B645E]">
+              Nama proyek
+            </label>
+            <input
+              type="text"
+              value={projectTitle}
+              onChange={(e) => updateField("project_title", e.target.value)}
+              placeholder="Nama proyek (opsional)"
+              className="kd-input h-9 w-full bg-white px-2.5 text-sm text-[#1C1917]"
+            />
+          </div>
+        </div>
+
+        {/* Row 2: Editable Amounts / Metadata + Total */}
+        <div className="mt-3 grid items-end gap-3 border-t border-[#E5E0DA]/80 pt-3 sm:grid-cols-3">
+          {/* Quotation Split Items */}
+          {items.length > 0 &&
+            items.slice(0, 2).map((item, idx) => (
+              <div key={`${item.name}-${idx}`} className="min-w-0">
+                <label className="mb-1 block truncate text-xs font-medium text-[#6B645E]">
+                  {item.name}
+                  {item.percentage !== undefined ? ` (${item.percentage}%)` : ""}
+                </label>
+                <CurrencyInput
+                  value={Number(item.amount_idr) || 0}
+                  onChange={(val) => updateItemAmount(idx, val)}
+                  ariaLabel={item.name}
+                  className="h-9"
                 />
               </div>
-              {dueDate && (
-                <div>
-                  <label className="block text-xs font-medium text-[#6B645E]">
-                    Jatuh tempo
+            ))}
+
+          {/* Invoice Single Amount + Due Date */}
+          {items.length === 0 &&
+            (draft.amount_idr !== undefined || draft.total_idr !== undefined) && (
+              <>
+                <div className="min-w-0">
+                  <label className="mb-1 block truncate text-xs font-medium text-[#6B645E]">
+                    Nominal tagihan
                   </label>
-                  <input
-                    type="date"
-                    value={dueDate.slice(0, 10)}
-                    onChange={(e) => updateField("due_date", e.target.value)}
-                    className="kd-input mt-1 h-8 w-full px-2.5 text-sm font-medium"
+                  <CurrencyInput
+                    value={currentTotal}
+                    onChange={(val) => {
+                      if (draft.amount_idr !== undefined) {
+                        updateField("amount_idr", val);
+                      } else {
+                        updateField("total_idr", val);
+                      }
+                    }}
+                    ariaLabel="Nominal tagihan"
+                    className="h-9"
                   />
                 </div>
-              )}
+                {dueDate && (
+                  <div className="min-w-0">
+                    <label className="mb-1 block truncate text-xs font-medium text-[#6B645E]">
+                      Jatuh tempo
+                    </label>
+                    <input
+                      type="date"
+                      value={dueDate.slice(0, 10)}
+                      onChange={(e) => updateField("due_date", e.target.value)}
+                      className="kd-input h-9 w-full bg-white px-2.5 text-sm font-medium"
+                    />
+                  </div>
+                )}
+              </>
+            )}
+
+          {/* Overdue Follow-Up Metadata */}
+          {req.tool_name === "send_overdue_followup" && (
+            <>
+              <div className="min-w-0">
+                <div className="mb-1 text-xs font-medium text-[#6B645E]">
+                  No. Invoice
+                </div>
+                <div className="font-mono-code flex h-9 items-center truncate rounded-lg border border-[#E5E0DA] bg-white px-2.5 text-sm font-semibold text-[#1C1917]">
+                  {invoiceNumber || "—"}
+                </div>
+              </div>
+              <div className="min-w-0">
+                <label className="mb-1 block truncate text-xs font-medium text-[#6B645E]">
+                  Nada pengingat
+                </label>
+                <select
+                  value={tone || "professional"}
+                  onChange={(e) => updateField("tone", e.target.value)}
+                  className="kd-input h-9 w-full bg-white px-2 text-sm font-medium"
+                >
+                  <option value="friendly">Friendly (Lembut)</option>
+                  <option value="professional">Professional (Sopan)</option>
+                  <option value="firm">Firm (Tegas)</option>
+                </select>
+              </div>
             </>
           )}
 
-        {/* Overdue Follow-Up Metadata */}
-        {req.tool_name === "send_overdue_followup" && (
-          <>
-            <div>
-              <div className="text-xs font-medium text-[#6B645E]">
-                No. Invoice
+          {/* Total Column */}
+          {currentTotal > 0 && (
+            <div className="min-w-0 sm:text-right">
+              <div className="text-xs font-medium text-[#6B645E]">Total</div>
+              <div className="font-display mt-0.5 truncate text-xl font-semibold leading-tight text-[#1C1917] tabular-nums">
+                <AnimatedIDR value={currentTotal} />
               </div>
-              <div className="font-mono-code mt-1 text-sm font-semibold text-[#1C1917]">
-                {invoiceNumber || "—"}
-              </div>
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-[#6B645E]">
-                Nada pengingat
-              </label>
-              <select
-                value={tone || "professional"}
-                onChange={(e) => updateField("tone", e.target.value)}
-                className="kd-input mt-1 h-8 w-full px-2 text-sm font-medium"
+              <div
+                className={cn(
+                  "mt-0.5 truncate text-xs",
+                  delta === 0 ? "text-[#6B645E]" : "font-medium text-[#B45309]"
+                )}
               >
-                <option value="friendly">Friendly (Lembut)</option>
-                <option value="professional">Professional (Sopan)</option>
-                <option value="firm">Firm (Tegas)</option>
-              </select>
+                {delta === 0
+                  ? "Sesuai rate card"
+                  : `${delta > 0 ? "+" : "-"}${formatIDR(Math.abs(delta))} dari draf awal`}
+              </div>
             </div>
-          </>
-        )}
-
-        {/* Total Column */}
-        {currentTotal > 0 && (
-          <div className="sm:text-right">
-            <div className="text-xs font-medium text-[#6B645E]">Total</div>
-            <div className="font-display mt-0.5 text-xl font-semibold leading-tight text-[#1C1917] tabular-nums">
-              <AnimatedIDR value={currentTotal} />
-            </div>
-            <div
-              className={cn(
-                "mt-0.5 text-xs",
-                delta === 0 ? "text-[#6B645E]" : "font-medium text-[#B45309]"
-              )}
-            >
-              {delta === 0
-                ? "Sesuai rate card"
-                : `${delta > 0 ? "+" : "-"}${formatIDR(Math.abs(delta))} dari draf awal`}
-            </div>
-          </div>
-        )}
+          )}
+        </div>
       </div>
 
       {/* Channel Tabs (Email + PDF | WhatsApp) + Edit/Preview Toggle */}
