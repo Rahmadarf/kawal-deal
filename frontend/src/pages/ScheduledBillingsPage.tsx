@@ -560,9 +560,9 @@ export function ScheduledBillingsPage() {
                       )}
 
                       {/* Client Fields */}
-                      <div className="grid gap-3 sm:grid-cols-3">
-                        <div>
-                          <label className="mb-1 block text-[13px] font-medium text-[#6B645E]">
+                      <div className="grid items-end gap-3 sm:grid-cols-3">
+                        <div className="min-w-0">
+                          <label className="mb-1 block truncate text-[13px] font-medium text-[#6B645E]">
                             Nama klien
                           </label>
                           <input
@@ -612,9 +612,9 @@ export function ScheduledBillingsPage() {
                       </div>
 
                       {/* Order + Qty + Unit Price */}
-                      <div className="mt-3 grid gap-3 sm:grid-cols-12">
-                        <div className="sm:col-span-6">
-                          <label className="mb-1 block text-[13px] font-medium text-[#6B645E]">
+                      <div className="mt-3 grid items-end gap-3 md:grid-cols-12">
+                        <div className="min-w-0 md:col-span-6">
+                          <label className="mb-1 block truncate text-[13px] font-medium text-[#6B645E]">
                             Pesanan / Layanan
                           </label>
                           <input
@@ -629,8 +629,8 @@ export function ScheduledBillingsPage() {
                             className="kd-input h-9 w-full px-3 text-sm"
                           />
                         </div>
-                        <div className="sm:col-span-2">
-                          <label className="mb-1 block text-[13px] font-medium text-[#6B645E]">
+                        <div className="min-w-0 md:col-span-2">
+                          <label className="mb-1 block truncate text-[13px] font-medium text-[#6B645E]">
                             Jumlah
                           </label>
                           <input
@@ -648,9 +648,9 @@ export function ScheduledBillingsPage() {
                             className="kd-input h-9 w-full px-3 text-sm font-semibold tabular-nums"
                           />
                         </div>
-                        <div className="sm:col-span-4">
-                          <label className="mb-1 block text-[13px] font-medium text-[#6B645E]">
-                            Nominal satuan (otomatis titik)
+                        <div className="min-w-0 md:col-span-4">
+                          <label className="mb-1 block truncate text-[13px] font-medium text-[#6B645E]">
+                            Nominal satuan
                           </label>
                           <CurrencyInput
                             value={row.unitPriceIDR}
@@ -666,9 +666,9 @@ export function ScheduledBillingsPage() {
                       </div>
 
                       {/* Dates & Notes */}
-                      <div className="mt-3 grid gap-3 sm:grid-cols-3">
-                        <div>
-                          <label className="mb-1 block text-[13px] font-medium text-[#6B645E]">
+                      <div className="mt-3 grid items-end gap-3 sm:grid-cols-3">
+                        <div className="min-w-0">
+                          <label className="mb-1 block truncate text-[13px] font-medium text-[#6B645E]">
                             Tanggal kirim tagihan
                           </label>
                           <input
@@ -682,8 +682,8 @@ export function ScheduledBillingsPage() {
                             className="kd-input h-9 w-full px-3 text-sm"
                           />
                         </div>
-                        <div>
-                          <label className="mb-1 block text-[13px] font-medium text-[#6B645E]">
+                        <div className="min-w-0">
+                          <label className="mb-1 block truncate text-[13px] font-medium text-[#6B645E]">
                             Tanggal jatuh tempo
                           </label>
                           <input
@@ -695,9 +695,9 @@ export function ScheduledBillingsPage() {
                             className="kd-input h-9 w-full px-3 text-sm"
                           />
                         </div>
-                        <div>
-                          <label className="mb-1 block text-[13px] font-medium text-[#6B645E]">
-                            Catatan tambahan (opsional)
+                        <div className="min-w-0">
+                          <label className="mb-1 block truncate text-[13px] font-medium text-[#6B645E]">
+                            Catatan (opsional)
                           </label>
                           <input
                             type="text"

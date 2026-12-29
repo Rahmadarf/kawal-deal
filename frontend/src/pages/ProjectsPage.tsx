@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AnimatePresence, motion } from "framer-motion";
-import { Plus, Search, Sparkles, X } from "lucide-react";
+import { AlertTriangle, Plus, Search, Sparkles, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { api, type ProjectWithDetails } from "@/lib/api";
 import {
@@ -34,9 +34,13 @@ interface ProjectsPageProps {
 }
 
 export function ProjectsPage({ onCreateClientBrief }: ProjectsPageProps) {
+  const queryClient = useQueryClient();
   const [filter, setFilter] = useState<ProjectFilter>("all");
   const [searchQuery, setSearchQuery] = useState("");
   const [modalOpen, setModalOpen] = useState(false);
+  const [projectToDelete, setProjectToDelete] =
+    useState<ProjectWithDetails | null>(null);
+
   const {
     data: projects = [],
     isLoading,
@@ -46,6 +50,26 @@ export function ProjectsPage({ onCreateClientBrief }: ProjectsPageProps) {
   } = useQuery({
     queryKey: ["projects"],
     queryFn: api.listProjects,
+  });
+
+  const deleteProjectMutation = useMutation({
+    mutationFn: (id: string) => api.deleteProject(id),
+    onSuccess: (_res, _id) => {
+      const deletedTitle = projectToDelete?.title || "Proyek";
+      setProjectToDelete(null);
+      queryClient.invalidateQueries({ queryKey: ["projects"] });
+      queryClient.invalidateQueries({ queryKey: ["dashboard-summary"] });
+      queryClient.invalidateQueries({ queryKey: ["invoices"] });
+      toast.success("Proyek berhasil dihapus", {
+        description: `"${deletedTitle}" beserta terminnya telah dihapus.`,
+      });
+    },
+    onError: (err) => {
+      toast.error("Gagal menghapus proyek", {
+        description:
+          err instanceof Error ? err.message : "Terjadi kesalahan saat menghapus.",
+      });
+    },
   });
 
   const normalizedSearch = searchQuery.trim().toLowerCase();
@@ -144,10 +168,27 @@ export function ProjectsPage({ onCreateClientBrief }: ProjectsPageProps) {
       ) : (
         <div className="grid gap-4 xl:grid-cols-2">
           {filtered.map((project) => (
-            <ProjectCard key={project.id} project={project} />
+            <ProjectCard
+              key={project.id}
+              project={project}
+              onRequestDelete={() => setProjectToDelete(project)}
+            />
           ))}
         </div>
       )}
+
+      <DeleteProjectModal
+        project={projectToDelete}
+        isDeleting={deleteProjectMutation.isPending}
+        onClose={() => {
+          if (!deleteProjectMutation.isPending) setProjectToDelete(null);
+        }}
+        onConfirm={() => {
+          if (projectToDelete) {
+            deleteProjectMutation.mutate(projectToDelete.id);
+          }
+        }}
+      />
 
       <NewClientProjectModal
         open={modalOpen}
@@ -386,7 +427,112 @@ function NewClientProjectModal({
   );
 }
 
-function ProjectCard({ project }: { project: ProjectWithDetails }) {
+function DeleteProjectModal({
+  project,
+  isDeleting,
+  onClose,
+  onConfirm,
+}: {
+  project: ProjectWithDetails | null;
+  isDeleting: boolean;
+  onClose: () => void;
+  onConfirm: () => void;
+}) {
+  useEffect(() => {
+    if (!project) return;
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !isDeleting) onClose();
+    };
+    window.addEventListener("keydown", handleKey);
+    return () => window.removeEventListener("keydown", handleKey);
+  }, [project, isDeleting, onClose]);
+
+  return (
+    <AnimatePresence>
+      {project && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="delete-project-title"
+        >
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.16 }}
+            onClick={() => {
+              if (!isDeleting) onClose();
+            }}
+            className="fixed inset-0 bg-[#1C1917]/40 backdrop-blur-[2px]"
+          />
+          <motion.div
+            initial={{ opacity: 0, scale: 0.96, y: 8 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.97, y: 6 }}
+            transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+            className="relative z-10 w-full max-w-[420px] rounded-2xl border border-[#ECE8E4] bg-white p-5 shadow-2xl sm:p-6"
+          >
+            <div className="flex items-start gap-3">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#F6CFCF] bg-[#FEF2F2] text-[#B91C1C]">
+                <AlertTriangle className="h-5 w-5" />
+              </div>
+              <div className="min-w-0 flex-1">
+                <h2
+                  id="delete-project-title"
+                  className="text-base font-semibold text-[#1C1917]"
+                >
+                  Hapus proyek ini?
+                </h2>
+                <p className="mt-1 text-xs leading-relaxed text-[#6B645E]">
+                  Proyek{" "}
+                  <strong className="font-semibold text-[#1C1917]">
+                    {project.title}
+                  </strong>{" "}
+                  milik{" "}
+                  <strong className="font-semibold text-[#1C1917]">
+                    {project.client_name}
+                  </strong>{" "}
+                  beserta seluruh daftar terminnya ({project.milestones.length}{" "}
+                  termin) akan dihapus permanen.
+                </p>
+              </div>
+            </div>
+
+            <div className="mt-5 flex flex-wrap items-center justify-end gap-2 border-t border-[#ECE8E4] pt-4">
+              <Button
+                type="button"
+                variant="secondary"
+                disabled={isDeleting}
+                onClick={onClose}
+              >
+                Batal
+              </Button>
+              <Button
+                type="button"
+                variant="danger-outline"
+                disabled={isDeleting}
+                onClick={onConfirm}
+                className="border-[#B91C1C] bg-[#B91C1C] text-white hover:border-[#991B1B] hover:bg-[#991B1B] hover:text-white"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                {isDeleting ? "Menghapus..." : "Ya, Hapus Proyek"}
+              </Button>
+            </div>
+          </motion.div>
+        </div>
+      )}
+    </AnimatePresence>
+  );
+}
+
+function ProjectCard({
+  project,
+  onRequestDelete,
+}: {
+  project: ProjectWithDetails;
+  onRequestDelete: () => void;
+}) {
   const milestonePaid = project.milestones
     .filter((m) => m.status === "paid")
     .reduce((sum, m) => sum + m.amount_idr, 0);
@@ -409,7 +555,18 @@ function ProjectCard({ project }: { project: ProjectWithDetails }) {
             {project.client_name} • {project.client_email}
           </p>
         </div>
-        <StatusChip tone={statusMeta.tone}>{statusMeta.label}</StatusChip>
+        <div className="flex shrink-0 items-center gap-2">
+          <StatusChip tone={statusMeta.tone}>{statusMeta.label}</StatusChip>
+          <button
+            type="button"
+            onClick={onRequestDelete}
+            title={`Hapus proyek ${project.title}`}
+            aria-label={`Hapus proyek ${project.title}`}
+            className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-transparent text-[#6B645E] transition-colors hover:border-[#F6CFCF] hover:bg-[#FEF2F2] hover:text-[#B91C1C]"
+          >
+            <Trash2 className="h-4 w-4" />
+          </button>
+        </div>
       </div>
 
       {/* Financial Progress */}
@@ -427,12 +584,12 @@ function ProjectCard({ project }: { project: ProjectWithDetails }) {
               {formatIDR(paidAmount)} dari {formatIDR(project.total_amount)}
             </span>
           </div>
-          <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-[#F5F3F0]">
+          <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-xs bg-[#F5F3F0]">
             <motion.div
               initial={{ width: 0 }}
               animate={{ width: `${progressPct}%` }}
               transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
-              className="h-full rounded-full bg-[#047857]"
+              className="h-full rounded-xs bg-[#047857]"
             />
           </div>
         </div>

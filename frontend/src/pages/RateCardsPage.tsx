@@ -1,8 +1,8 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AnimatePresence, motion } from "framer-motion";
 import { toast } from "sonner";
-import { Plus, Search, Trash2 } from "lucide-react";
+import { AlertTriangle, Plus, Search, Trash2 } from "lucide-react";
 import { api } from "@/lib/api";
 import {
   cn,
@@ -34,6 +34,13 @@ export function RateCardsPage() {
   const [searchQuery, setSearchQuery] = useState("");
   const [showAddForm, setShowAddForm] = useState(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [clientToDelete, setClientToDelete] = useState<{
+    id: string;
+    name: string;
+    email: string;
+    projectCount: number;
+    openAmount: number;
+  } | null>(null);
 
   const [serviceName, setServiceName] = useState("");
   const [unit, setUnit] = useState("project");
@@ -50,6 +57,17 @@ export function RateCardsPage() {
   } = useQuery({
     queryKey: ["rate-cards"],
     queryFn: api.listRateCards,
+  });
+
+  const {
+    data: rawClients = [],
+    isLoading: loadingClients,
+    isError: errorClients,
+    isFetching: fetchingClients,
+    refetch: refetchClients,
+  } = useQuery({
+    queryKey: ["clients"],
+    queryFn: api.listClients,
   });
 
   const { data: projects = [] } = useQuery({
@@ -97,6 +115,27 @@ export function RateCardsPage() {
     },
   });
 
+  const deleteClientMutation = useMutation({
+    mutationFn: (id: string) => api.deleteClient(id),
+    onSuccess: () => {
+      const deletedName = clientToDelete?.name || "Klien";
+      setClientToDelete(null);
+      queryClient.invalidateQueries({ queryKey: ["clients"] });
+      queryClient.invalidateQueries({ queryKey: ["projects"] });
+      queryClient.invalidateQueries({ queryKey: ["invoices"] });
+      queryClient.invalidateQueries({ queryKey: ["dashboard-summary"] });
+      toast.success("Klien berhasil dihapus", {
+        description: `${deletedName} beserta proyek & invoice terkait telah dihapus.`,
+      });
+    },
+    onError: (err) => {
+      toast.error("Gagal menghapus klien", {
+        description:
+          err instanceof Error ? err.message : "Terjadi kesalahan saat menghapus.",
+      });
+    },
+  });
+
   const handleDeleteClick = (id: string) => {
     if (confirmDeleteId === id) {
       setConfirmDeleteId(null);
@@ -128,57 +167,43 @@ export function RateCardsPage() {
     });
   };
 
-  // Derive client directory from projects & invoices
+  // Use GET /api/clients as source of truth and enrich with project & invoice stats
   const clients = useMemo(() => {
-    const map = new Map<
-      string,
-      {
-        id: string;
-        name: string;
-        email: string;
-        phone: string;
-        projectCount: number;
-        openAmount: number;
-        hasOverdue: boolean;
-      }
-    >();
-
+    const projectCounts = new Map<string, number>();
     for (const p of projects) {
-      const existing = map.get(p.client_id) || {
-        id: p.client_id,
-        name: p.client_name,
-        email: p.client_email,
-        phone: "",
-        projectCount: 0,
-        openAmount: 0,
-        hasOverdue: false,
-      };
-      existing.projectCount += 1;
-      map.set(p.client_id, existing);
+      projectCounts.set(p.client_id, (projectCounts.get(p.client_id) || 0) + 1);
     }
 
+    const invoiceStats = new Map<
+      string,
+      { openAmount: number; hasOverdue: boolean; phone: string }
+    >();
     for (const inv of invoices) {
-      const existing = map.get(inv.client_id) || {
-        id: inv.client_id,
-        name: inv.client_name || "Klien",
-        email: inv.client_email || "—",
-        phone: inv.client_phone || "",
-        projectCount: 0,
+      const prev = invoiceStats.get(inv.client_id) || {
         openAmount: 0,
         hasOverdue: false,
+        phone: "",
       };
-      if (inv.client_phone) existing.phone = inv.client_phone;
-      if (inv.status !== "paid") {
-        existing.openAmount += inv.amount_idr;
-      }
-      if (inv.status === "overdue") {
-        existing.hasOverdue = true;
-      }
-      map.set(inv.client_id, existing);
+      if (inv.client_phone) prev.phone = inv.client_phone;
+      if (inv.status !== "paid") prev.openAmount += inv.amount_idr;
+      if (inv.status === "overdue") prev.hasOverdue = true;
+      invoiceStats.set(inv.client_id, prev);
     }
 
-    return Array.from(map.values());
-  }, [projects, invoices]);
+    return rawClients.map((c) => {
+      const invStat = invoiceStats.get(c.id);
+      return {
+        id: c.id,
+        name: c.name,
+        company: c.company || "",
+        email: c.email || "—",
+        phone: c.phone || invStat?.phone || "",
+        projectCount: projectCounts.get(c.id) || 0,
+        openAmount: invStat?.openAmount || 0,
+        hasOverdue: invStat?.hasOverdue || false,
+      };
+    });
+  }, [rawClients, projects, invoices]);
 
   const q = searchQuery.trim().toLowerCase();
   const filteredRates = useMemo(() => {
@@ -256,9 +281,9 @@ export function RateCardsPage() {
           >
           <h2 className="text-sm font-semibold text-[#1C1917]">Layanan baru</h2>
 
-          <div className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-            <div>
-              <label className="mb-1 block text-[13px] font-medium text-[#6B645E]">
+          <div className="mt-3 grid items-end gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            <div className="min-w-0">
+              <label className="mb-1 block truncate text-[13px] font-medium text-[#6B645E]">
                 Nama layanan
               </label>
               <input
@@ -270,8 +295,8 @@ export function RateCardsPage() {
               />
             </div>
 
-            <div>
-              <label className="mb-1 block text-[13px] font-medium text-[#6B645E]">
+            <div className="min-w-0">
+              <label className="mb-1 block truncate text-[13px] font-medium text-[#6B645E]">
                 Satuan
               </label>
               <select
@@ -287,9 +312,9 @@ export function RateCardsPage() {
               </select>
             </div>
 
-            <div>
-              <label className="mb-1 block text-[13px] font-medium text-[#6B645E]">
-                Tarif (otomatis format ribuan)
+            <div className="min-w-0">
+              <label className="mb-1 block truncate text-[13px] font-medium text-[#6B645E]">
+                Tarif (Rp)
               </label>
               <CurrencyInput
                 value={rateIDR}
@@ -301,8 +326,8 @@ export function RateCardsPage() {
               />
             </div>
 
-            <div>
-              <label className="mb-1 block text-[13px] font-medium text-[#6B645E]">
+            <div className="min-w-0">
+              <label className="mb-1 block truncate text-[13px] font-medium text-[#6B645E]">
                 Deskripsi
               </label>
               <input
@@ -480,6 +505,14 @@ export function RateCardsPage() {
             </div>
           </>
         )
+      ) : loadingClients ? (
+        <TableSkeleton rows={4} />
+      ) : errorClients ? (
+        <ErrorState
+          title="Gagal memuat daftar klien"
+          onRetry={() => refetchClients()}
+          isRetrying={fetchingClients}
+        />
       ) : filteredClients.length === 0 ? (
         <EmptyState
           title="Belum ada data klien"
@@ -508,9 +541,20 @@ export function RateCardsPage() {
                       </div>
                     </div>
                   </div>
-                  <span className="shrink-0 text-xs font-medium text-[#6B645E] tabular-nums">
-                    {c.projectCount} proyek
-                  </span>
+                  <div className="flex shrink-0 items-center gap-2">
+                    <span className="text-xs font-medium text-[#6B645E] tabular-nums">
+                      {c.projectCount} proyek
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setClientToDelete(c)}
+                      title={`Hapus klien ${c.name}`}
+                      aria-label={`Hapus klien ${c.name}`}
+                      className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg text-[#6B645E] transition-colors hover:bg-[#FEF2F2] hover:text-[#B91C1C]"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  </div>
                 </div>
 
                 <div className="mt-3 flex items-end justify-between gap-2 border-t border-[#ECE8E4] pt-2.5 text-xs">
@@ -546,6 +590,7 @@ export function RateCardsPage() {
                 <th className="px-4 py-2.5">WhatsApp</th>
                 <th className="px-4 py-2.5">Proyek</th>
                 <th className="px-4 py-2.5 text-right">Tagihan terbuka</th>
+                <th className="px-4 py-2.5 text-right">Aksi</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#ECE8E4]">
@@ -556,9 +601,16 @@ export function RateCardsPage() {
                       <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#EFF6FF] text-xs font-semibold text-[#1D4ED8]">
                         {getInitials(c.name)}
                       </span>
-                      <span className="font-medium text-[#1C1917]">
-                        {c.name}
-                      </span>
+                      <div className="min-w-0">
+                        <div className="font-medium text-[#1C1917]">
+                          {c.name}
+                        </div>
+                        {c.company && (
+                          <div className="truncate text-xs text-[#6B645E]">
+                            {c.company}
+                          </div>
+                        )}
+                      </div>
                     </div>
                   </td>
                   <td className="px-4 py-3 text-[#6B645E]">{c.email}</td>
@@ -583,6 +635,17 @@ export function RateCardsPage() {
                       </div>
                     )}
                   </td>
+                  <td className="px-4 py-3 text-right">
+                    <button
+                      type="button"
+                      onClick={() => setClientToDelete(c)}
+                      title={`Hapus klien ${c.name}`}
+                      aria-label={`Hapus klien ${c.name}`}
+                      className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-transparent text-[#6B645E] transition-colors hover:border-[#F6CFCF] hover:bg-[#FEF2F2] hover:text-[#B91C1C]"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -590,7 +653,136 @@ export function RateCardsPage() {
           </div>
         </>
       )}
+
+      <DeleteClientModal
+        client={clientToDelete}
+        isDeleting={deleteClientMutation.isPending}
+        onClose={() => {
+          if (!deleteClientMutation.isPending) setClientToDelete(null);
+        }}
+        onConfirm={() => {
+          if (clientToDelete) {
+            deleteClientMutation.mutate(clientToDelete.id);
+          }
+        }}
+      />
     </div>
+  );
+}
+
+function DeleteClientModal({
+  client,
+  isDeleting,
+  onClose,
+  onConfirm,
+}: {
+  client: {
+    id: string;
+    name: string;
+    email: string;
+    projectCount: number;
+    openAmount: number;
+  } | null;
+  isDeleting: boolean;
+  onClose: () => void;
+  onConfirm: () => void;
+}) {
+  useEffect(() => {
+    if (!client) return;
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !isDeleting) onClose();
+    };
+    window.addEventListener("keydown", handleKey);
+    return () => window.removeEventListener("keydown", handleKey);
+  }, [client, isDeleting, onClose]);
+
+  return (
+    <AnimatePresence>
+      {client && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="delete-client-title"
+        >
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.16 }}
+            onClick={() => {
+              if (!isDeleting) onClose();
+            }}
+            className="fixed inset-0 bg-[#1C1917]/40 backdrop-blur-[2px]"
+          />
+          <motion.div
+            initial={{ opacity: 0, scale: 0.96, y: 8 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.97, y: 6 }}
+            transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+            className="relative z-10 w-full max-w-[440px] rounded-2xl border border-[#ECE8E4] bg-white p-5 shadow-2xl sm:p-6"
+          >
+            <div className="flex items-start gap-3">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#F6CFCF] bg-[#FEF2F2] text-[#B91C1C]">
+                <AlertTriangle className="h-5 w-5" />
+              </div>
+              <div className="min-w-0 flex-1">
+                <h2
+                  id="delete-client-title"
+                  className="text-base font-semibold text-[#1C1917]"
+                >
+                  Hapus klien &amp; semua data terkait?
+                </h2>
+                <p className="mt-1 text-xs leading-relaxed text-[#6B645E]">
+                  Menghapus{" "}
+                  <strong className="font-semibold text-[#1C1917]">
+                    {client.name}
+                  </strong>{" "}
+                  ({client.email}) akan secara otomatis{" "}
+                  <strong className="font-semibold text-[#B91C1C]">
+                    menghapus seluruh proyek, termin, dan invoice terkait
+                  </strong>{" "}
+                  secara permanen.
+                </p>
+                {(client.projectCount > 0 || client.openAmount > 0) && (
+                  <div className="mt-3 rounded-lg border border-[#F6CFCF] bg-[#FEF2F2] px-3 py-2 text-xs text-[#B91C1C]">
+                    Terdampak: <strong>{client.projectCount} proyek</strong>
+                    {client.openAmount > 0 && (
+                      <>
+                        {" "}
+                        • Tagihan terbuka{" "}
+                        <strong>{formatIDR(client.openAmount)}</strong>
+                      </>
+                    )}
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <div className="mt-5 flex flex-wrap items-center justify-end gap-2 border-t border-[#ECE8E4] pt-4">
+              <Button
+                type="button"
+                variant="secondary"
+                disabled={isDeleting}
+                onClick={onClose}
+              >
+                Batal
+              </Button>
+              <Button
+                type="button"
+                variant="danger-outline"
+                disabled={isDeleting}
+                onClick={onConfirm}
+                className="border-[#B91C1C] bg-[#B91C1C] text-white hover:border-[#991B1B] hover:bg-[#991B1B] hover:text-white"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                {isDeleting ? "Menghapus..." : "Ya, Hapus Klien"}
+              </Button>
+            </div>
+          </motion.div>
+        </div>
+      )}
+    </AnimatePresence>
   );
 }
 

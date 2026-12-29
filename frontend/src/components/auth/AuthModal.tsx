@@ -12,7 +12,7 @@ import {
   Sparkles,
   X,
 } from "lucide-react";
-import { api, setAuthToken } from "@/lib/api";
+import { api, createGitHubOAuthState, setAuthToken } from "@/lib/api";
 import { Button, SegmentedTabs } from "@/components/ui/primitives";
 
 declare global {
@@ -237,11 +237,12 @@ export function AuthModal({
 
     setOauthLoading("github");
     const redirectUri = `${window.location.origin}/`;
+    const oauthState = createGitHubOAuthState();
     const params = new URLSearchParams({
       client_id: providers.github_client_id,
       scope: "read:user user:email",
       redirect_uri: redirectUri,
-      state: "github_oauth",
+      state: oauthState,
     });
     window.location.href = `https://github.com/login/oauth/authorize?${params.toString()}`;
   };

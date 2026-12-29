@@ -11,7 +11,9 @@ import {
   ApiError,
   clearAuthToken,
   getAuthToken,
+  onUnauthorized,
   setAuthToken,
+  verifyAndConsumeGitHubOAuthState,
   type Invoice,
 } from "@/lib/api";
 import { AppShell, type NavPage } from "@/components/layout/AppShell";
@@ -21,6 +23,15 @@ import {
   readProfileOverride,
   type ProfileOverride,
 } from "@/components/layout/ProfileAccountModal";
+import { ErrorBoundary } from "@/components/layout/ErrorBoundary";
+import {
+  Error401Page,
+  Error403Page,
+  Error404Page,
+  Error500Page,
+  Error503Page,
+  type AppErrorCode,
+} from "@/pages/ErrorPage";
 import { CommandCenterPage } from "@/pages/CommandCenterPage";
 import { ProjectsPage } from "@/pages/ProjectsPage";
 import { InvoicesPage } from "@/pages/InvoicesPage";
@@ -217,6 +228,17 @@ function KawalDealWorkspace({
   );
 }
 
+function resolveErrorCodeFromPath(pathname: string): AppErrorCode | null {
+  const clean = pathname.replace(/\/+$/, "") || "/";
+  if (clean === "/") return null;
+  if (clean === "/error/401" || clean === "/401") return 401;
+  if (clean === "/error/403" || clean === "/403") return 403;
+  if (clean === "/error/404" || clean === "/404") return 404;
+  if (clean === "/error/500" || clean === "/500") return 500;
+  if (clean === "/error/503" || clean === "/503") return 503;
+  return 404;
+}
+
 function RootRouter() {
   const [user, setUser] = useState<AuthUser | null>(() => readSessionUser());
   const [onboardingProfile, setOnboardingProfile] =
@@ -230,6 +252,12 @@ function RootRouter() {
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [authMode, setAuthMode] = useState<"login" | "register">("login");
   const [shouldStartTour, setShouldStartTour] = useState(false);
+  const [activeErrorCode, setActiveErrorCode] = useState<AppErrorCode | null>(
+    () => resolveErrorCodeFromPath(window.location.pathname)
+  );
+  const [requestedPath, setRequestedPath] = useState(
+    () => window.location.pathname
+  );
   const githubHandledRef = useRef(false);
   const googleHandledRef = useRef(false);
 
@@ -291,16 +319,35 @@ function RootRouter() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Handle GitHub OAuth redirect callback (?code=...&state=github_oauth)
+  useEffect(() => {
+    const handlePopState = () => {
+      setRequestedPath(window.location.pathname);
+      setActiveErrorCode(resolveErrorCodeFromPath(window.location.pathname));
+    };
+    window.addEventListener("popstate", handlePopState);
+    return () => window.removeEventListener("popstate", handlePopState);
+  }, []);
+
+  // Handle GitHub OAuth redirect callback (?code=...&state=github_oauth:<nonce>)
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const code = params.get("code");
     const state = params.get("state");
-    if (!code || state !== "github_oauth" || githubHandledRef.current) return;
+    if (!code || !state?.startsWith("github_oauth") || githubHandledRef.current) {
+      return;
+    }
 
     githubHandledRef.current = true;
     const redirectUri = `${window.location.origin}/`;
     window.history.replaceState({}, document.title, window.location.pathname);
+
+    if (!verifyAndConsumeGitHubOAuthState(state)) {
+      toast.error("Verifikasi sesi GitHub tidak valid", {
+        description:
+          "Silakan ulangi tombol Masuk dengan GitHub untuk keamanan akun.",
+      });
+      return;
+    }
 
     const toastId = toast.loading("Memverifikasi akun GitHub...");
     api
@@ -335,6 +382,26 @@ function RootRouter() {
         });
       });
     // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Listen for mid-session 401 Unauthorized responses
+  useEffect(() => {
+    return onUnauthorized(() => {
+      clearAuthToken();
+      try {
+        sessionStorage.removeItem(SESSION_KEY);
+      } catch {
+        // ignore
+      }
+      queryClient.clear();
+      setUser(null);
+      setOnboardingProfile(null);
+      setScreen("landing");
+      setActiveErrorCode(401);
+      toast.warning("Sesi login kamu telah berakhir", {
+        description: "Silakan masuk kembali untuk melanjutkan.",
+      });
+    });
   }, []);
 
   // Verify active JWT session via /api/auth/me on initial mount
@@ -383,14 +450,20 @@ function RootRouter() {
 
   const enterAuthenticated = (nextUser: AuthUser, isNewAccount: boolean) => {
     queryClient.clear();
+    const override = readProfileOverride(nextUser.email);
+    const mergedUser: AuthUser = {
+      ...nextUser,
+      name: override?.name || nextUser.name,
+      businessName: override?.businessName || nextUser.businessName,
+    };
     try {
-      sessionStorage.setItem(SESSION_KEY, JSON.stringify(nextUser));
+      sessionStorage.setItem(SESSION_KEY, JSON.stringify(mergedUser));
     } catch {
       // ignore storage errors
     }
-    setUser(nextUser);
+    setUser(mergedUser);
     setAuthModalOpen(false);
-    const existingProfile = readOnboardingProfile(nextUser.email);
+    const existingProfile = readOnboardingProfile(mergedUser.email);
     setOnboardingProfile(existingProfile);
     // Demo & Login go straight to Dashboard; Onboarding shows for new sign-ups
     setScreen(isNewAccount ? "onboarding" : "dashboard");
@@ -456,6 +529,57 @@ function RootRouter() {
     });
   };
 
+  const handleResetToHome = () => {
+    window.history.replaceState({}, document.title, "/");
+    setRequestedPath("/");
+    setActiveErrorCode(null);
+  };
+
+  if (activeErrorCode === 401) {
+    return (
+      <Error401Page
+        onGoHome={handleResetToHome}
+        onLogin={() => {
+          handleResetToHome();
+          setScreen("landing");
+          setAuthMode("login");
+          setAuthModalOpen(true);
+        }}
+      />
+    );
+  }
+
+  if (activeErrorCode === 403) {
+    return <Error403Page onGoHome={handleResetToHome} />;
+  }
+
+  if (activeErrorCode === 404) {
+    return (
+      <Error404Page
+        requestedPath={requestedPath !== "/error/404" ? requestedPath : undefined}
+        onGoHome={handleResetToHome}
+      />
+    );
+  }
+
+  if (activeErrorCode === 500) {
+    return (
+      <Error500Page
+        onGoHome={handleResetToHome}
+        onRetry={() => window.location.reload()}
+      />
+    );
+  }
+
+  if (activeErrorCode === 503) {
+    return (
+      <Error503Page
+        onGoHome={handleResetToHome}
+        onRetry={() => window.location.reload()}
+      />
+    );
+  }
+
   if (screen === "onboarding" && user) {
     return (
       <OnboardingPage
@@ -512,7 +636,9 @@ export default function App() {
   return (
     <MotionConfig reducedMotion="user">
       <QueryClientProvider client={queryClient}>
-        <RootRouter />
+        <ErrorBoundary>
+          <RootRouter />
+        </ErrorBoundary>
         <Toaster
           position="bottom-right"
           richColors
