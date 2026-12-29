@@ -75,9 +75,9 @@ func NewTelegramRunner(tg *services.TelegramService, db *pgxpool.Pool, orch *age
 		_ = tg.SendApprovalCard(context.Background(), chatID, req.ID, req.Title, summary)
 	}
 
-	// Hook: push direct text answers (e.g. client contact or billing status lookup) back to Telegram when triggered from Telegram.
+	// Hook: push direct text answers (e.g. client contact, billing status, or /overdue) back to Telegram when triggered from Telegram.
 	orch.OnRunCompleted = func(run models.AgentRun, finalText string) {
-		if !tg.IsConfigured() || run.TriggerType != "telegram" {
+		if !tg.IsConfigured() || (run.TriggerType != "telegram" && run.TriggerType != "telegram_overdue") {
 			return
 		}
 		chatID := r.popRunChat(run.ID)
@@ -189,7 +189,7 @@ func (r *TelegramRunner) handleMessage(ctx context.Context, msg *services.Telegr
 	case text == "/overdue":
 		_ = r.tg.SendMessage(ctx, chatID, "Memeriksa invoice yang mendekati/melewati jatuh tempo...")
 		userID := r.resolveUserID(ctx, chatID)
-		run, err := r.orch.StartRun(ctx, userID, "check_overdue",
+		run, err := r.orch.StartRun(ctx, userID, "telegram_overdue",
 			"Periksa semua invoice yang mendekati atau melewati jatuh tempo di database, lalu siapkan pengingat penagihan adaptif melalui Email dan WhatsApp.",
 		)
 		if err != nil {

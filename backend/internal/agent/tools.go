@@ -63,6 +63,16 @@ func ToolDefinitions() []openai.ChatCompletionToolParam {
 		},
 		{
 			Function: shared.FunctionDefinitionParam{
+				Name:        "get_business_overview",
+				Description: openai.String("Mengambil ringkasan menyeluruh seluruh bisnis freelancer dari database PostgreSQL: total pemasukan (paid/unpaid/overdue), daftar SEMUA proyek beserta termin yang belum ditagih (pending/unbilled), daftar invoice yang belum dibayar, dan jadwal tagihan aktif. WAJIB panggil tool ini saat pengguna bertanya secara umum tanpa menyebut 1 nama klien spesifik — misalnya 'apakah ada proyek atau klien yang belum ditagih?', 'proyek apa saja yang belum lunas?', 'berapa total pemasukan semua klien?', atau 'siapa saja yang belum bayar?'."),
+				Parameters: shared.FunctionParameters{
+					"type":       "object",
+					"properties": map[string]any{},
+				},
+			},
+		},
+		{
+			Function: shared.FunctionDefinitionParam{
 				Name:        "list_overdue_invoices",
 				Description: openai.String("Mengambil daftar invoice yang mendekati atau melewati tanggal jatuh tempo (overdue) dari database."),
 				Parameters: shared.FunctionParameters{
