@@ -281,9 +281,9 @@ export function RateCardsPage() {
           >
           <h2 className="text-sm font-semibold text-[#1C1917]">Layanan baru</h2>
 
-          <div className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-            <div>
-              <label className="mb-1 block text-[13px] font-medium text-[#6B645E]">
+          <div className="mt-3 grid items-end gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            <div className="min-w-0">
+              <label className="mb-1 block truncate text-[13px] font-medium text-[#6B645E]">
                 Nama layanan
               </label>
               <input
@@ -295,8 +295,8 @@ export function RateCardsPage() {
               />
             </div>
 
-            <div>
-              <label className="mb-1 block text-[13px] font-medium text-[#6B645E]">
+            <div className="min-w-0">
+              <label className="mb-1 block truncate text-[13px] font-medium text-[#6B645E]">
                 Satuan
               </label>
               <select
@@ -312,9 +312,9 @@ export function RateCardsPage() {
               </select>
             </div>
 
-            <div>
-              <label className="mb-1 block text-[13px] font-medium text-[#6B645E]">
-                Tarif (otomatis format ribuan)
+            <div className="min-w-0">
+              <label className="mb-1 block truncate text-[13px] font-medium text-[#6B645E]">
+                Tarif (Rp)
               </label>
               <CurrencyInput
                 value={rateIDR}
@@ -326,8 +326,8 @@ export function RateCardsPage() {
               />
             </div>
 
-            <div>
-              <label className="mb-1 block text-[13px] font-medium text-[#6B645E]">
+            <div className="min-w-0">
+              <label className="mb-1 block truncate text-[13px] font-medium text-[#6B645E]">
                 Deskripsi
               </label>
               <input
