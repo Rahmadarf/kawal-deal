@@ -298,13 +298,16 @@ func (o *Orchestrator) executeSafeTool(ctx context.Context, userID, toolName, ar
 			return fmt.Sprintf(`{"error": %q}`, err.Error())
 		}
 		defer rows.Close()
-		var list []map[string]any
+		list := []map[string]any{}
 		for rows.Next() {
 			var name, unit, desc string
 			var rate int64
 			if err := rows.Scan(&name, &unit, &rate, &desc); err == nil {
 				list = append(list, map[string]any{"service_name": name, "unit": unit, "rate_idr": rate, "description": desc})
 			}
+		}
+		if len(list) == 0 {
+			return `{"rate_cards":[],"empty":true,"note":"Pengguna belum memiliki data di menu Rate Card & Klien. Jika pengguna sudah menyebutkan nominal di instruksi, gunakan nominal tersebut untuk langsung menyiapkan quotation. Jika belum, beri tahu pengguna bahwa Rate Card masih kosong dan minta nominal tarif atau sarankan isi menu Rate Card & Klien."}`
 		}
 		b, _ := json.Marshal(list)
 		return string(b)
