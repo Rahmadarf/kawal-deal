@@ -146,7 +146,7 @@ export function ProfileAccountModal({
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.97, y: 6 }}
             transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
-            className="relative z-10 w-full max-w-[500px] overflow-hidden rounded-2xl border border-[#ECE8E4] bg-white shadow-2xl"
+            className="relative z-10 max-h-[90vh] w-full max-w-[500px] overflow-y-auto rounded-2xl border border-[#ECE8E4] bg-white shadow-2xl"
           >
             {/* Header */}
             <div className="flex items-start justify-between gap-3 border-b border-[#ECE8E4] px-5 py-4 sm:px-6">
