@@ -11,6 +11,7 @@ import {
   X,
 } from "lucide-react";
 import { toast } from "sonner";
+import { api, getAuthToken, setAuthToken } from "@/lib/api";
 import type { AuthUser } from "@/components/auth/AuthModal";
 import type { OnboardingProfile } from "@/pages/OnboardingPage";
 import { Button } from "@/components/ui/primitives";
@@ -82,6 +83,8 @@ export function ProfileAccountModal({
   const [businessName, setBusinessName] = useState(user.businessName);
   const [phone, setPhone] = useState("");
   const [tagline, setTagline] = useState("");
+  const [isSaving, setIsSaving] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -90,37 +93,79 @@ export function ProfileAccountModal({
     setBusinessName(saved?.businessName || user.businessName);
     setPhone(saved?.phone || "");
     setTagline(saved?.tagline || "");
+    setErrorMsg(null);
   }, [open, user.email, user.name, user.businessName]);
 
   useEffect(() => {
     if (!open) return;
     const handleKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      if (e.key === "Escape" && !isSaving) onClose();
     };
     window.addEventListener("keydown", handleKey);
     return () => window.removeEventListener("keydown", handleKey);
-  }, [open, onClose]);
+  }, [open, isSaving, onClose]);
 
-  const canSave = name.trim().length > 0 && businessName.trim().length > 0;
+  const canSave =
+    !isSaving && name.trim().length > 0 && businessName.trim().length > 0;
   const initials = getInitials(businessName || name);
   const isDemo = user.email.toLowerCase() === "demo@kawaldeal.id";
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!canSave) return;
 
-    const payload: ProfileOverride = {
-      name: name.trim(),
-      businessName: businessName.trim(),
-      phone: phone.trim(),
-      tagline: tagline.trim(),
-    };
-    saveProfileOverride(user.email, payload);
-    onSaveProfile(payload);
-    toast.success("Profil akun diperbarui", {
-      description: `Tampilan bisnis diperbarui menjadi ${payload.businessName}.`,
-    });
-    onClose();
+    const trimmedName = name.trim();
+    const trimmedBusiness = businessName.trim();
+    const trimmedPhone = phone.trim();
+    const trimmedTagline = tagline.trim();
+
+    setIsSaving(true);
+    setErrorMsg(null);
+
+    try {
+      if (getAuthToken()) {
+        const res = await api.updateProfile({
+          name: trimmedName,
+          business_name: trimmedBusiness,
+        });
+        if (res.token) {
+          setAuthToken(res.token);
+        }
+        const payload: ProfileOverride = {
+          name: res.user?.name || trimmedName,
+          businessName: res.user?.business_name || trimmedBusiness,
+          phone: trimmedPhone,
+          tagline: trimmedTagline,
+        };
+        saveProfileOverride(user.email, payload);
+        onSaveProfile(payload);
+        toast.success("Profil akun disimpan ke server", {
+          description: `Nama & studio "${payload.businessName}" sekarang sinkron dengan PDF & tanda tangan AI.`,
+        });
+      } else {
+        const payload: ProfileOverride = {
+          name: trimmedName,
+          businessName: trimmedBusiness,
+          phone: trimmedPhone,
+          tagline: trimmedTagline,
+        };
+        saveProfileOverride(user.email, payload);
+        onSaveProfile(payload);
+        toast.success("Profil akun diperbarui", {
+          description: `Tampilan bisnis diperbarui menjadi ${payload.businessName}.`,
+        });
+      }
+      onClose();
+    } catch (err) {
+      const msg =
+        err instanceof Error
+          ? err.message
+          : "Gagal menyimpan perubahan profil ke server.";
+      setErrorMsg(msg);
+      toast.error("Gagal memperbarui profil", { description: msg });
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   return (
@@ -304,13 +349,27 @@ export function ProfileAccountModal({
                 </div>
               </div>
 
+              {errorMsg && (
+                <div
+                  role="alert"
+                  className="rounded-lg border border-[#F6CFCF] bg-[#FEF2F2] px-3 py-2 text-xs text-[#B91C1C]"
+                >
+                  {errorMsg}
+                </div>
+              )}
+
               <div className="flex flex-wrap items-center justify-end gap-2 border-t border-[#ECE8E4] pt-3">
-                <Button type="button" variant="secondary" onClick={onClose}>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  disabled={isSaving}
+                  onClick={onClose}
+                >
                   Batal
                 </Button>
                 <Button type="submit" variant="primary" disabled={!canSave}>
                   <Check className="h-3.5 w-3.5" />
-                  Simpan Perubahan
+                  {isSaving ? "Menyimpan..." : "Simpan Perubahan"}
                 </Button>
               </div>
             </form>
