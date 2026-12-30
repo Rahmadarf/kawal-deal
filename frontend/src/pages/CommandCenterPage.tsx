@@ -17,23 +17,32 @@ import {
   AgentCommandBox,
   type AgentPreset,
 } from "@/components/command-center/AgentCommandBox";
+import {
+  QuickStartChecklistCard,
+  type QuickStartStep,
+} from "@/components/command-center/QuickStartChecklistCard";
+import type { NavPage } from "@/components/layout/AppShell";
 import type { OnboardingProfile } from "@/pages/OnboardingPage";
 
 interface CommandCenterPageProps {
   health?: HealthResponse;
+  userEmail?: string;
   onboardingProfile?: OnboardingProfile | null;
   onEditOnboarding?: () => void;
   prefilledPrompt?: { trigger: string; prompt: string } | null;
   onClearPrefill?: () => void;
+  onNavigate?: (page: NavPage) => void;
   onNavigateNotifications: () => void;
 }
 
 export function CommandCenterPage({
   health,
+  userEmail,
   onboardingProfile,
   onEditOnboarding,
   prefilledPrompt,
   onClearPrefill,
+  onNavigate,
   onNavigateNotifications,
 }: CommandCenterPageProps) {
   const queryClient = useQueryClient();
@@ -87,6 +96,17 @@ export function CommandCenterPage({
   const { data: projects = [] } = useQuery({
     queryKey: ["projects"],
     queryFn: api.listProjects,
+  });
+
+  const { data: rateCards = [] } = useQuery({
+    queryKey: ["rate-cards"],
+    queryFn: api.listRateCards,
+  });
+
+  const { data: telegramStatus } = useQuery({
+    queryKey: ["telegram-integration"],
+    queryFn: api.getTelegramIntegration,
+    retry: false,
   });
 
   const invalidateAll = () => {
@@ -172,6 +192,70 @@ export function CommandCenterPage({
   const showProgressBar =
     isStreaming || pendingApprovals.length > 0 || steps.length > 0;
 
+  const scrollToTourTarget = (tourId: string, focusSelector?: string) => {
+    const el = document.querySelector(`[data-tour="${tourId}"]`);
+    if (el) {
+      el.scrollIntoView({ behavior: "smooth", block: "center" });
+    }
+    if (focusSelector) {
+      window.setTimeout(() => {
+        const input = document.querySelector<HTMLElement>(focusSelector);
+        input?.focus();
+      }, 320);
+    }
+  };
+
+  const quickStartSteps: QuickStartStep[] = [
+    {
+      id: "rate-card",
+      title: "Atur Rate Card Layanan",
+      description:
+        "Tambahkan minimal 1 tarif jasa supaya AI Agent bisa menghitung penawaran otomatis.",
+      completed: rateCards.length > 0,
+      actionLabel: "Atur Rate Card",
+      onAction: () => onNavigate?.("rate-cards"),
+    },
+    {
+      id: "telegram",
+      title: "Hubungkan Bot Telegram",
+      description:
+        "Pairing akun Telegram agar kamu bisa menyetujui atau menolak aksi AI langsung dari chat.",
+      completed: Boolean(telegramStatus?.connected),
+      actionLabel: "Hubungkan",
+      onAction: () => onNavigate?.("telegram"),
+    },
+    {
+      id: "first-brief",
+      title: "Kirim Brief Klien Pertama",
+      description:
+        "Jalankan AI Agent untuk memecah brief menjadi proyek, termin, dan draf quotation.",
+      completed: projects.length > 0,
+      actionLabel: "Mulai Brief",
+      onAction: () => {
+        handleSelectPreset(AGENT_PRESETS[0]);
+        scrollToTourTarget("agent-command", "#agent-prompt-input");
+      },
+    },
+    {
+      id: "approval-gate",
+      title: "Setujui Aksi di Approval Gate",
+      description:
+        "Tinjau draf Email, WhatsApp, atau Invoice lalu klik Setujui & Kirim.",
+      completed: executedApprovals.length > 0,
+      actionLabel: "Lihat Approval",
+      onAction: () => scrollToTourTarget("approval-inbox"),
+    },
+    {
+      id: "first-paid",
+      title: "Terima Pembayaran Lunas Pertama",
+      description:
+        "Pantau pembayaran klien lewat link Midtrans hingga status invoice berubah Lunas.",
+      completed: (summary?.total_paid_idr ?? 0) > 0,
+      actionLabel: "Lihat Invoice",
+      onAction: () => onNavigate?.("invoices"),
+    },
+  ];
+
   return (
     <div className="space-y-4">
       {/* Page Header */}
@@ -223,6 +307,9 @@ export function CommandCenterPage({
           </p>
         </div>
       </div>
+
+      {/* Quick Start 5-Step Checklist (auto-hides when 5/5 completed or dismissed) */}
+      <QuickStartChecklistCard userEmail={userEmail} steps={quickStartSteps} />
 
       {/* 4-Column KPI Grid */}
       <section

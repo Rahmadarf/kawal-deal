@@ -154,10 +154,12 @@ function KawalDealWorkspace({
           {activePage === "command-center" && (
             <CommandCenterPage
               health={health}
+              userEmail={user.email}
               onboardingProfile={onboardingProfile}
               onEditOnboarding={onEditOnboarding}
               prefilledPrompt={prefilledPrompt}
               onClearPrefill={() => setPrefilledPrompt(null)}
+              onNavigate={setActivePage}
               onNavigateNotifications={() => setActivePage("notifications")}
             />
           )}
