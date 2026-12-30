@@ -20,6 +20,7 @@ Semua endpoint data di bawah mendukung isolasi per user melalui header `Authoriz
 | `POST` | `/api/auth/google` | `{ "credential": "<id_token>" }` atau `{ "access_token": "..." }` | Verifikasi login/daftar dengan Google, auto-upsert user, kembalikan `{ token, user, is_new_account, provider: "google" }` | `200 OK` |
 | `POST` | `/api/auth/github` | `{ "code": "<oauth_code>", "redirect_uri"?: "..." }` | Tukar kode OAuth GitHub, ambil profil & email terverifikasi, auto-upsert user, kembalikan `{ token, user, is_new_account, provider: "github" }` | `200 OK` |
 | `GET` | `/api/auth/me` | Header `Authorization: Bearer <token>` | Verifikasi sesi JWT aktif & kembalikan profil `{ user, demo_mode }` | `200 OK` |
+| `PATCH` | `/api/auth/profile` | `{ "name", "business_name" }` *(Bearer token)* | Perbarui nama lengkap & nama studio di PostgreSQL (sinkron dengan PDF & tanda tangan AI), kembalikan `{ token, user, demo_mode }` | `200 OK` |
 | `POST` | `/api/auth/demo-login` | — | Mengembalikan JWT + profil pengguna Demo (`KawalDeal Studio`) tanpa registrasi | `200 OK` |
 | `GET` | `/api/dashboard/summary` | — | Mengembalikan ringkasan *cashflow* milik user yang login | `200 OK` |
 

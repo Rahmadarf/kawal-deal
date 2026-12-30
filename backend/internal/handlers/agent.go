@@ -37,6 +37,19 @@ func (h *Handler) StartAgentRun(c echo.Context) error {
 
 func (h *Handler) StreamAgentRun(c echo.Context) error {
 	runID := c.Param("id")
+	ctx := c.Request().Context()
+
+	// Verify the requested run belongs to the authenticated user
+	if h.DB != nil {
+		var owned bool
+		err := h.DB.QueryRow(ctx,
+			`SELECT EXISTS(SELECT 1 FROM agent_runs WHERE id = $1 AND user_id = $2)`,
+			runID, h.currentUserID(c),
+		).Scan(&owned)
+		if err != nil || !owned {
+			return c.JSON(http.StatusNotFound, map[string]string{"error": "run not found"})
+		}
+	}
 
 	res := c.Response()
 	res.Header().Set(echo.HeaderContentType, "text/event-stream")
@@ -56,7 +69,6 @@ func (h *Handler) StreamAgentRun(c echo.Context) error {
 	fmt.Fprintf(res, ": connected to run %s\n\n", runID)
 	flusher.Flush()
 
-	ctx := c.Request().Context()
 	for {
 		select {
 		case <-ctx.Done():
