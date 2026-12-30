@@ -104,18 +104,34 @@ func extractBearerToken(c echo.Context) string {
 	return ""
 }
 
-// currentUserID resolves the authenticated user's UUID from JWT.
-// Falls back to DemoUserID when no Authorization token is supplied (keeps Demo/backward-compat smooth).
+// RequireAuth enforces a valid KawalDeal JWT on protected API endpoints (supports Bearer header or ?token= for SSE).
+func (h *Handler) RequireAuth(next echo.HandlerFunc) echo.HandlerFunc {
+	return func(c echo.Context) error {
+		tok := extractBearerToken(c)
+		if tok == "" {
+			return c.JSON(http.StatusUnauthorized, map[string]string{"error": "autentikasi diperlukan, silakan masuk terlebih dahulu"})
+		}
+		claims, err := h.verifyJWT(tok)
+		if err != nil || claims.Sub == "" {
+			return c.JSON(http.StatusUnauthorized, map[string]string{"error": "sesi login tidak valid atau telah berakhir"})
+		}
+		c.Set("user_id", claims.Sub)
+		return next(c)
+	}
+}
+
+// currentUserID resolves the authenticated user's UUID from middleware context or JWT.
 func (h *Handler) currentUserID(c echo.Context) string {
+	if uid, ok := c.Get("user_id").(string); ok && uid != "" {
+		return uid
+	}
 	tok := extractBearerToken(c)
-	if tok == "" {
-		return DemoUserID
+	if tok != "" {
+		if claims, err := h.verifyJWT(tok); err == nil && claims.Sub != "" {
+			return claims.Sub
+		}
 	}
-	claims, err := h.verifyJWT(tok)
-	if err != nil || claims.Sub == "" {
-		return DemoUserID
-	}
-	return claims.Sub
+	return DemoUserID
 }
 
 // DemoLogin returns a valid JWT + user profile for the built-in Demo account.
@@ -291,6 +307,54 @@ func (h *Handler) AuthMe(c echo.Context) error {
 	}
 
 	return c.JSON(http.StatusOK, map[string]any{
+		"user":      u,
+		"demo_mode": u.ID == DemoUserID,
+	})
+}
+
+type updateProfileRequest struct {
+	Name         string `json:"name"`
+	BusinessName string `json:"business_name"`
+}
+
+// UpdateProfile updates the authenticated user's full name and business/studio name in PostgreSQL
+// so PDF documents and AI Agent email/WA signatures stay in sync.
+func (h *Handler) UpdateProfile(c echo.Context) error {
+	if h.DB == nil {
+		return c.JSON(http.StatusServiceUnavailable, map[string]string{"error": "database not configured"})
+	}
+
+	var req updateProfileRequest
+	if err := c.Bind(&req); err != nil {
+		return c.JSON(http.StatusBadRequest, map[string]string{"error": "invalid request body"})
+	}
+
+	req.Name = strings.TrimSpace(req.Name)
+	req.BusinessName = strings.TrimSpace(req.BusinessName)
+	if req.Name == "" {
+		return c.JSON(http.StatusBadRequest, map[string]string{"error": "nama lengkap wajib diisi"})
+	}
+	if req.BusinessName == "" {
+		req.BusinessName = req.Name + " Studio"
+	}
+
+	userID := h.currentUserID(c)
+	ctx := c.Request().Context()
+	var u authUserDTO
+	err := h.DB.QueryRow(ctx,
+		`UPDATE users
+		 SET name = $1, business_name = $2
+		 WHERE id = $3
+		 RETURNING id, name, email, business_name, COALESCE(avatar_url, '')`,
+		req.Name, req.BusinessName, userID,
+	).Scan(&u.ID, &u.Name, &u.Email, &u.BusinessName, &u.AvatarURL)
+	if err != nil {
+		return c.JSON(http.StatusNotFound, map[string]string{"error": "akun tidak ditemukan"})
+	}
+
+	token, _ := h.signJWT(u)
+	return c.JSON(http.StatusOK, map[string]any{
+		"token":     token,
 		"user":      u,
 		"demo_mode": u.ID == DemoUserID,
 	})
