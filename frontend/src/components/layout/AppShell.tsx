@@ -610,6 +610,7 @@ export function AppShell({
                       <button
                         type="button"
                         onClick={() => setHealthOpen(false)}
+                        aria-label="Tutup status integrasi"
                         className="text-[#6B645E] hover:text-[#1C1917]"
                       >
                         <X className="h-3.5 w-3.5" />
