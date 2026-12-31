@@ -17,7 +17,8 @@
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "sonner": "^2.0.8",
-    "tailwind-merge": "^3.0.1"
+    "tailwind-merge": "^3.0.1",
+    "write-excel-file": "^4.1.24"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.0.9",

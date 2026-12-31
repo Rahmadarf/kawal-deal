@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Check, Copy, Download, ExternalLink, FileText, Plus, Search } from "lucide-react";
+import type { Row as ExcelRow } from "write-excel-file/browser";
 import { api, type Invoice } from "@/lib/api";
 import {
   cn,
@@ -37,6 +38,7 @@ export function InvoicesPage({
   const [localSearch, setLocalSearch] = useState("");
   const [page, setPage] = useState(1);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [isExporting, setIsExporting] = useState(false);
 
   const {
     data: invoices = [],
@@ -98,67 +100,279 @@ export function InvoicesPage({
     }
   };
 
-  const handleExportCSV = () => {
+  const handleExportExcel = async () => {
     if (filtered.length === 0) {
       toast.info("Tidak ada data invoice untuk diekspor");
       return;
     }
 
-    const escapeCsvCell = (raw: string | number | null | undefined): string => {
-      const str = String(raw ?? "");
-      const safe = /^[=+\-@\t\r]/.test(str) ? `'${str}` : str;
-      return `"${safe.replace(/"/g, '""')}"`;
-    };
+    setIsExporting(true);
+    try {
+      const { default: writeXlsxFile } = await import(
+        "write-excel-file/browser"
+      );
 
-    const statusLabel = (s: string) =>
-      s === "paid"
-        ? "Lunas"
-        : s === "overdue"
-        ? "Jatuh Tempo"
-        : "Belum Dibayar";
+      const filterLabel: Record<InvoiceFilter, string> = {
+        all: "Semua Status",
+        unpaid: "Belum Dibayar",
+        overdue: "Jatuh Tempo",
+        paid: "Lunas",
+      };
 
-    const headers = [
-      "Nomor Invoice",
-      "Nama Klien",
-      "Email Klien",
-      "Nominal (IDR)",
-      "Status",
-      "Jatuh Tempo",
-      "Tanggal Lunas",
-      "Link Pembayaran",
-    ];
+      const statusMeta = (status: string) => {
+        if (status === "paid") {
+          return { label: "Lunas", color: "#047857", bg: "#ECFDF5" };
+        }
+        if (status === "overdue") {
+          return { label: "Jatuh Tempo", color: "#B91C1C", bg: "#FEF2F2" };
+        }
+        return { label: "Belum Dibayar", color: "#B45309", bg: "#FFFBEB" };
+      };
 
-    const rows = filtered.map((inv) => [
-      inv.invoice_number,
-      inv.client_name || "—",
-      inv.client_email || "—",
-      inv.amount_idr,
-      statusLabel(inv.status),
-      inv.due_date ? inv.due_date.slice(0, 10) : "—",
-      inv.paid_at ? inv.paid_at.slice(0, 10) : "—",
-      inv.payment_url || "—",
-    ]);
+      const today = new Date().toISOString().slice(0, 10);
+      const exportDateLabel = new Intl.DateTimeFormat("id-ID", {
+        day: "numeric",
+        month: "long",
+        year: "numeric",
+      }).format(new Date());
 
-    const csvContent =
-      "\uFEFF" +
-      [headers, ...rows]
-        .map((row) => row.map(escapeCsvCell).join(","))
-        .join("\r\n");
+      const totalAmount = filtered.reduce((s, inv) => s + inv.amount_idr, 0);
+      const paidAmount = filtered
+        .filter((inv) => inv.status === "paid")
+        .reduce((s, inv) => s + inv.amount_idr, 0);
 
-    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const today = new Date().toISOString().slice(0, 10);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `kawaldeal-invoices-${today}.csv`;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
+      const headerStyle = {
+        fontWeight: "bold" as const,
+        textColor: "#FFFFFF",
+        backgroundColor: "#1D4ED8",
+        borderColor: "#1E40AF",
+        borderStyle: "thin" as const,
+        alignVertical: "center" as const,
+        height: 26,
+      };
 
-    toast.success(`Rekap CSV diunduh (${filtered.length} invoice)`, {
-      description: `File kawaldeal-invoices-${today}.csv siap dibuka di Excel/Sheets.`,
-    });
+      const rows: ExcelRow[] = [
+        // Row 1: Report Title
+        [
+          {
+            value: "KawalDeal — Rekap Invoice & Pembayaran",
+            type: String,
+            columnSpan: 8,
+            fontWeight: "bold",
+            fontSize: 14,
+            textColor: "#1D4ED8",
+            backgroundColor: "#EFF6FF",
+            alignVertical: "center",
+            height: 30,
+          },
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+        ],
+        // Row 2: Export Metadata
+        [
+          {
+            value: `Diekspor pada ${exportDateLabel}  •  Filter: ${filterLabel[filter]}  •  Jumlah: ${filtered.length} invoice`,
+            type: String,
+            columnSpan: 8,
+            fontSize: 10,
+            textColor: "#6B645E",
+            alignVertical: "center",
+            height: 20,
+          },
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+        ],
+        // Row 3: Spacer
+        [],
+        // Row 4: Table Headers
+        [
+          { value: "No", type: String, align: "center", ...headerStyle },
+          { value: "Nomor Invoice", type: String, align: "left", ...headerStyle },
+          { value: "Nama Klien", type: String, align: "left", ...headerStyle },
+          { value: "Email Klien", type: String, align: "left", ...headerStyle },
+          { value: "Nominal (Rp)", type: String, align: "right", ...headerStyle },
+          { value: "Status", type: String, align: "center", ...headerStyle },
+          { value: "Jatuh Tempo", type: String, align: "center", ...headerStyle },
+          { value: "Tanggal Lunas", type: String, align: "center", ...headerStyle },
+        ],
+        // Data Rows
+        ...filtered.map((inv, idx): ExcelRow => {
+          const zebraBg = idx % 2 === 1 ? "#FAF8F5" : "#FFFFFF";
+          const st = statusMeta(inv.status);
+          const cellBorder = {
+            borderColor: "#ECE8E4",
+            borderStyle: "thin" as const,
+            alignVertical: "center" as const,
+            height: 22,
+          };
+
+          return [
+            {
+              value: idx + 1,
+              type: Number,
+              align: "center",
+              textColor: "#6B645E",
+              backgroundColor: zebraBg,
+              ...cellBorder,
+            },
+            {
+              value: inv.invoice_number,
+              type: String,
+              fontWeight: "bold",
+              textColor: "#1C1917",
+              backgroundColor: zebraBg,
+              ...cellBorder,
+            },
+            {
+              value: inv.client_name || "—",
+              type: String,
+              textColor: "#1C1917",
+              backgroundColor: zebraBg,
+              ...cellBorder,
+            },
+            {
+              value: inv.client_email || "—",
+              type: String,
+              textColor: "#6B645E",
+              backgroundColor: zebraBg,
+              ...cellBorder,
+            },
+            {
+              value: inv.amount_idr,
+              type: Number,
+              format: '"Rp "#,##0',
+              align: "right",
+              fontWeight: "bold",
+              textColor: "#1C1917",
+              backgroundColor: zebraBg,
+              ...cellBorder,
+            },
+            {
+              value: st.label,
+              type: String,
+              align: "center",
+              fontWeight: "bold",
+              textColor: st.color,
+              backgroundColor: st.bg,
+              ...cellBorder,
+            },
+            {
+              value: formatDateID(inv.due_date),
+              type: String,
+              align: "center",
+              textColor: "#1C1917",
+              backgroundColor: zebraBg,
+              ...cellBorder,
+            },
+            {
+              value: inv.paid_at ? formatDateID(inv.paid_at) : "—",
+              type: String,
+              align: "center",
+              textColor: inv.paid_at ? "#047857" : "#6B645E",
+              backgroundColor: zebraBg,
+              ...cellBorder,
+            },
+          ];
+        }),
+        // Summary Total Row
+        [
+          {
+            value: `TOTAL (${filtered.length} Invoice)`,
+            type: String,
+            columnSpan: 4,
+            align: "right",
+            fontWeight: "bold",
+            textColor: "#1C1917",
+            backgroundColor: "#F5F3F0",
+            topBorderColor: "#1C1917",
+            topBorderStyle: "thin",
+            bottomBorderColor: "#1C1917",
+            bottomBorderStyle: "thin",
+            alignVertical: "center",
+            height: 26,
+          },
+          null,
+          null,
+          null,
+          {
+            value: totalAmount,
+            type: Number,
+            format: '"Rp "#,##0',
+            align: "right",
+            fontWeight: "bold",
+            textColor: "#1D4ED8",
+            backgroundColor: "#F5F3F0",
+            topBorderColor: "#1C1917",
+            topBorderStyle: "thin",
+            bottomBorderColor: "#1C1917",
+            bottomBorderStyle: "thin",
+            alignVertical: "center",
+            height: 26,
+          },
+          {
+            value: `Lunas: ${formatIDR(paidAmount)}`,
+            type: String,
+            columnSpan: 3,
+            align: "center",
+            fontWeight: "bold",
+            textColor: "#047857",
+            backgroundColor: "#F5F3F0",
+            topBorderColor: "#1C1917",
+            topBorderStyle: "thin",
+            bottomBorderColor: "#1C1917",
+            bottomBorderStyle: "thin",
+            alignVertical: "center",
+            height: 26,
+          },
+          null,
+          null,
+        ],
+      ];
+
+      const fileName = `kawaldeal-invoices-${today}.xlsx`;
+      await writeXlsxFile(
+        rows,
+        {
+          sheet: "Rekap Invoice",
+          orientation: "landscape",
+          columns: [
+            { width: 6 },
+            { width: 20 },
+            { width: 24 },
+            { width: 28 },
+            { width: 20 },
+            { width: 16 },
+            { width: 18 },
+            { width: 18 },
+          ],
+        },
+        {
+          fontFamily: "Calibri",
+          fontSize: 11,
+        }
+      ).toFile(fileName);
+
+      toast.success(`Rekap Excel diunduh (${filtered.length} invoice)`, {
+        description: `File ${fileName} siap dibuka rapi di Microsoft Excel & Google Sheets.`,
+      });
+    } catch (err) {
+      toast.error("Gagal mengekspor Excel", {
+        description:
+          err instanceof Error ? err.message : "Terjadi kesalahan saat membuat file.",
+      });
+    } finally {
+      setIsExporting(false);
+    }
   };
 
   return (
@@ -170,11 +384,11 @@ export function InvoicesPage({
         <div className="flex flex-wrap items-center gap-2">
           <Button
             variant="secondary"
-            disabled={filtered.length === 0}
-            onClick={handleExportCSV}
+            disabled={filtered.length === 0 || isExporting}
+            onClick={handleExportExcel}
           >
             <Download className="h-4 w-4" />
-            Export CSV
+            {isExporting ? "Menyiapkan..." : "Export Excel"}
           </Button>
           <Button variant="primary" onClick={onIssueInvoice}>
             <Plus className="h-4 w-4" />
