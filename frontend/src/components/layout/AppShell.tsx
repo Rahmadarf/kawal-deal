@@ -294,11 +294,10 @@ export function AppShell({
           )}
         >
           <motion.img
-            layout
             src="/logo.svg"
             alt="KawalDeal"
             animate={{ scale: isCollapsed ? 1.06 : 1 }}
-            transition={{ type: "spring", stiffness: 380, damping: 28 }}
+            transition={{ type: "spring", stiffness: 380, damping: 32 }}
             className="h-8 w-8 shrink-0"
           />
           <AnimatePresence initial={false}>
@@ -328,7 +327,7 @@ export function AppShell({
           aria-label="Navigasi utama"
           className="mt-6 flex flex-1 flex-col gap-1 overflow-y-auto"
         >
-          {NAV_ITEMS.map((item, idx) => {
+          {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             const active = activePage === item.id;
             const showBadge =
@@ -360,18 +359,16 @@ export function AppShell({
                 )}
 
                 <motion.span
-                  layout
                   animate={{
                     scale: widthRatio,
                     rotate: isResizing ? (isCollapsed ? -4 : 0) : 0,
                   }}
                   transition={{
                     type: "spring",
-                    stiffness: 420,
-                    damping: 26,
-                    delay: isResizing ? 0 : idx * 0.015,
+                    stiffness: 400,
+                    damping: 34,
                   }}
-                  whileHover={{ scale: widthRatio * 1.08 }}
+                  whileHover={{ scale: widthRatio * 1.06 }}
                   className="relative z-10 inline-flex items-center justify-center"
                 >
                   <Icon
@@ -443,9 +440,8 @@ export function AppShell({
               )}
             >
               <motion.div
-                layout
                 animate={{ scale: isCollapsed ? 1.05 : 1 }}
-                transition={{ type: "spring", stiffness: 400, damping: 28 }}
+                transition={{ type: "spring", stiffness: 380, damping: 32 }}
                 className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#1D4ED8] text-xs font-semibold text-white transition-colors group-hover:bg-[#1E40AF]"
               >
                 {userInitials}
@@ -472,7 +468,6 @@ export function AppShell({
             </button>
 
             <motion.button
-              layout
               type="button"
               onClick={() => setLogoutConfirmOpen(true)}
               whileHover={{ scale: 1.06 }}
