@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Check, Copy, ExternalLink, FileText, Plus, Search } from "lucide-react";
+import { Check, Copy, Download, ExternalLink, FileText, Plus, Search } from "lucide-react";
 import { api, type Invoice } from "@/lib/api";
 import {
   cn,
@@ -98,16 +98,89 @@ export function InvoicesPage({
     }
   };
 
+  const handleExportCSV = () => {
+    if (filtered.length === 0) {
+      toast.info("Tidak ada data invoice untuk diekspor");
+      return;
+    }
+
+    const escapeCsvCell = (raw: string | number | null | undefined): string => {
+      const str = String(raw ?? "");
+      const safe = /^[=+\-@\t\r]/.test(str) ? `'${str}` : str;
+      return `"${safe.replace(/"/g, '""')}"`;
+    };
+
+    const statusLabel = (s: string) =>
+      s === "paid"
+        ? "Lunas"
+        : s === "overdue"
+        ? "Jatuh Tempo"
+        : "Belum Dibayar";
+
+    const headers = [
+      "Nomor Invoice",
+      "Nama Klien",
+      "Email Klien",
+      "Nominal (IDR)",
+      "Status",
+      "Jatuh Tempo",
+      "Tanggal Lunas",
+      "Link Pembayaran",
+    ];
+
+    const rows = filtered.map((inv) => [
+      inv.invoice_number,
+      inv.client_name || "—",
+      inv.client_email || "—",
+      inv.amount_idr,
+      statusLabel(inv.status),
+      inv.due_date ? inv.due_date.slice(0, 10) : "—",
+      inv.paid_at ? inv.paid_at.slice(0, 10) : "—",
+      inv.payment_url || "—",
+    ]);
+
+    const csvContent =
+      "\uFEFF" +
+      [headers, ...rows]
+        .map((row) => row.map(escapeCsvCell).join(","))
+        .join("\r\n");
+
+    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const today = new Date().toISOString().slice(0, 10);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `kawaldeal-invoices-${today}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+
+    toast.success(`Rekap CSV diunduh (${filtered.length} invoice)`, {
+      description: `File kawaldeal-invoices-${today}.csv siap dibuka di Excel/Sheets.`,
+    });
+  };
+
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-[26px] font-semibold leading-tight tracking-[-0.01em] text-[#1C1917]">
           Invoice &amp; Pembayaran
         </h1>
-        <Button variant="primary" onClick={onIssueInvoice}>
-          <Plus className="h-4 w-4" />
-          Terbitkan invoice
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            variant="secondary"
+            disabled={filtered.length === 0}
+            onClick={handleExportCSV}
+          >
+            <Download className="h-4 w-4" />
+            Export CSV
+          </Button>
+          <Button variant="primary" onClick={onIssueInvoice}>
+            <Plus className="h-4 w-4" />
+            Terbitkan invoice
+          </Button>
+        </div>
       </div>
 
       {/* 3-Column KPI Grid */}
