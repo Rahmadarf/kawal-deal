@@ -29,7 +29,7 @@ interface CommandCenterPageProps {
   userEmail?: string;
   onboardingProfile?: OnboardingProfile | null;
   onEditOnboarding?: () => void;
-  prefilledPrompt?: { trigger: string; prompt: string } | null;
+  prefilledPrompt?: { trigger: string; prompt: string; autoRun?: boolean } | null;
   onClearPrefill?: () => void;
   onNavigate?: (page: NavPage) => void;
   onNavigateNotifications: () => void;
@@ -57,11 +57,16 @@ export function CommandCenterPage({
 
   useEffect(() => {
     if (prefilledPrompt) {
-      setTriggerType(prefilledPrompt.trigger);
-      setPrompt(prefilledPrompt.prompt);
+      const { trigger, prompt: nextPrompt, autoRun } = prefilledPrompt;
+      setTriggerType(trigger);
+      setPrompt(nextPrompt);
       onClearPrefill?.();
+      if (autoRun && nextPrompt.trim()) {
+        runMutation.mutate({ trigger, prompt: nextPrompt.trim() });
+      }
     }
-  }, [prefilledPrompt, onClearPrefill]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [prefilledPrompt]);
 
   useEffect(() => {
     return () => {
@@ -118,7 +123,11 @@ export function CommandCenterPage({
   };
 
   const runMutation = useMutation({
-    mutationFn: () => api.startAgentRun(triggerType, prompt.trim()),
+    mutationFn: (override?: { trigger: string; prompt: string }) =>
+      api.startAgentRun(
+        override?.trigger ?? triggerType,
+        (override?.prompt ?? prompt).trim()
+      ),
     onSuccess: (run) => {
       esRef.current?.close();
       setSteps([]);

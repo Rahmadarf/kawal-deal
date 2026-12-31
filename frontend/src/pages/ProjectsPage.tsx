@@ -30,7 +30,7 @@ const TERMIN_SCHEMES = [
 ];
 
 interface ProjectsPageProps {
-  onCreateClientBrief: (prompt: string) => void;
+  onCreateClientBrief: (prompt: string, autoRun: boolean) => void;
 }
 
 export function ProjectsPage({ onCreateClientBrief }: ProjectsPageProps) {
@@ -193,13 +193,15 @@ export function ProjectsPage({ onCreateClientBrief }: ProjectsPageProps) {
       <NewClientProjectModal
         open={modalOpen}
         onClose={() => setModalOpen(false)}
-        onSubmit={(prompt) => {
+        onSubmit={(prompt, autoRun) => {
           setModalOpen(false);
-          onCreateClientBrief(prompt);
-          toast.success("Brief klien baru siap dijalankan", {
-            description:
-              "Klik tombol Jalankan agen di panel kanan untuk mendaftarkan klien & membuat quotation.",
-          });
+          onCreateClientBrief(prompt, autoRun);
+          if (!autoRun) {
+            toast.success("Brief klien baru siap dijalankan", {
+              description:
+                "Klik tombol Jalankan agen di panel kanan untuk mendaftarkan klien & membuat quotation.",
+            });
+          }
         }}
       />
     </div>
@@ -213,7 +215,7 @@ function NewClientProjectModal({
 }: {
   open: boolean;
   onClose: () => void;
-  onSubmit: (prompt: string) => void;
+  onSubmit: (prompt: string, autoRun: boolean) => void;
 }) {
   const [clientName, setClientName] = useState("");
   const [clientEmail, setClientEmail] = useState("");
@@ -222,6 +224,7 @@ function NewClientProjectModal({
   const [amountIDR, setAmountIDR] = useState<number>(0);
   const [terminScheme, setTerminScheme] = useState(TERMIN_SCHEMES[0]);
   const [notes, setNotes] = useState("");
+  const [autoRun, setAutoRun] = useState(true);
 
   useEffect(() => {
     if (!open) return;
@@ -253,7 +256,7 @@ function NewClientProjectModal({
 
     const prompt = `Klien baru: ${clientName.trim()} (${contactParts.join(", ")}) butuh pengerjaan proyek ${projectTitle.trim()} ${priceClause}. Pecah menjadi ${terminScheme}, lalu siapkan quotation untuk dikirim ke email dan WhatsApp klien.${notesClause}`;
 
-    onSubmit(prompt);
+    onSubmit(prompt, autoRun);
     setClientName("");
     setClientEmail("");
     setClientPhone("");
@@ -261,6 +264,7 @@ function NewClientProjectModal({
     setAmountIDR(0);
     setTerminScheme(TERMIN_SCHEMES[0]);
     setNotes("");
+    setAutoRun(true);
   };
 
   return (
@@ -410,13 +414,31 @@ function NewClientProjectModal({
                 />
               </div>
 
+              <label className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-[#ECE8E4] bg-[#FAF8F5] px-3 py-2.5 text-xs text-[#1C1917]">
+                <input
+                  type="checkbox"
+                  checked={autoRun}
+                  onChange={(e) => setAutoRun(e.target.checked)}
+                  className="mt-0.5 h-4 w-4 shrink-0 accent-[#1D4ED8]"
+                />
+                <span>
+                  <strong className="font-semibold">
+                    Langsung jalankan agen AI
+                  </strong>
+                  <span className="block text-[#6B645E]">
+                    Otomatis pindah ke Command Center dan mulai proses
+                    pendaftaran proyek serta draf quotation.
+                  </span>
+                </span>
+              </label>
+
               <div className="flex flex-wrap items-center justify-end gap-2 border-t border-[#ECE8E4] pt-4">
                 <Button type="button" variant="secondary" onClick={onClose}>
                   Batal
                 </Button>
                 <Button type="submit" variant="primary" disabled={!canSubmit}>
                   <Sparkles className="h-3.5 w-3.5" />
-                  Siapkan di Command Center
+                  {autoRun ? "Buat & Jalankan Agen" : "Siapkan di Command Center"}
                 </Button>
               </div>
             </form>

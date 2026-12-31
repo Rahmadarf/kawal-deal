@@ -101,6 +101,7 @@ function KawalDealWorkspace({
   const [prefilledPrompt, setPrefilledPrompt] = useState<{
     trigger: string;
     prompt: string;
+    autoRun?: boolean;
   } | null>(null);
 
   const { data: health, isError: healthError } = useQuery({
@@ -113,8 +114,12 @@ function KawalDealWorkspace({
     queryFn: () => api.listApprovals("pending"),
   });
 
-  const goToCommandCenterWithPreset = (trigger: string, prompt: string) => {
-    setPrefilledPrompt({ trigger, prompt });
+  const goToCommandCenterWithPreset = (
+    trigger: string,
+    prompt: string,
+    autoRun = false
+  ) => {
+    setPrefilledPrompt({ trigger, prompt, autoRun });
     setActivePage("command-center");
   };
 
@@ -166,8 +171,8 @@ function KawalDealWorkspace({
 
           {activePage === "projects" && (
             <ProjectsPage
-              onCreateClientBrief={(prompt) =>
-                goToCommandCenterWithPreset("brief_intake", prompt)
+              onCreateClientBrief={(prompt, autoRun) =>
+                goToCommandCenterWithPreset("brief_intake", prompt, autoRun)
               }
             />
           )}
