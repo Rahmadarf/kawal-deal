@@ -285,7 +285,7 @@ function NewClientProjectModal({
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.97, y: 6 }}
             transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
-            className="relative z-10 w-full max-w-[520px] rounded-2xl border border-[#ECE8E4] bg-white p-5 shadow-2xl sm:p-6"
+            className="relative z-10 max-h-[90vh] w-full max-w-[520px] overflow-y-auto rounded-2xl border border-[#ECE8E4] bg-white p-5 shadow-2xl sm:p-6"
           >
             <div className="flex items-start justify-between gap-3">
               <div>

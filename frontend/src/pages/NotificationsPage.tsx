@@ -83,8 +83,9 @@ export function NotificationsPage() {
 
       {/* Dual Filter Bar & Local Search */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
           <SegmentedTabs
+            className="max-w-full shrink-0"
             value={channelFilter}
             onChange={setChannelFilter}
             options={[
@@ -94,6 +95,7 @@ export function NotificationsPage() {
             ]}
           />
           <SegmentedTabs
+            className="max-w-full shrink-0"
             value={statusFilter}
             onChange={setStatusFilter}
             options={[

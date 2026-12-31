@@ -143,7 +143,7 @@ export function LandingPage({ onOpenAuth, onEnterDemo }: LandingPageProps) {
               transition={{ duration: 0.42, delay: 0.06, ease: EASE }}
               className="font-display mt-4 text-4xl font-bold leading-[1.12] tracking-[-0.02em] text-[#1C1917] sm:text-[52px]"
             >
-              Urus penawaran, invoice, dan penagihan dalam{" "}
+              Urus penawaran, invoice, dan penagihan{" "}
               <span className="text-[#1D4ED8]">di bawah 2 menit.</span>
             </motion.h1>
 

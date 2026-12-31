@@ -154,10 +154,12 @@ function KawalDealWorkspace({
           {activePage === "command-center" && (
             <CommandCenterPage
               health={health}
+              userEmail={user.email}
               onboardingProfile={onboardingProfile}
               onEditOnboarding={onEditOnboarding}
               prefilledPrompt={prefilledPrompt}
               onClearPrefill={() => setPrefilledPrompt(null)}
+              onNavigate={setActivePage}
               onNavigateNotifications={() => setActivePage("notifications")}
             />
           )}
@@ -465,6 +467,10 @@ function RootRouter() {
     setAuthModalOpen(false);
     const existingProfile = readOnboardingProfile(mergedUser.email);
     setOnboardingProfile(existingProfile);
+    if (window.location.hash || window.location.pathname !== "/") {
+      window.history.replaceState({}, document.title, "/");
+    }
+    window.scrollTo(0, 0);
     // Demo & Login go straight to Dashboard; Onboarding shows for new sign-ups
     setScreen(isNewAccount ? "onboarding" : "dashboard");
   };

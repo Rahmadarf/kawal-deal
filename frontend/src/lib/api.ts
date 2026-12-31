@@ -424,6 +424,11 @@ export const api = {
       body: JSON.stringify(input),
     }),
   getMe: () => request<MeResponse>("/auth/me"),
+  updateProfile: (input: { name: string; business_name: string }) =>
+    request<AuthResponse>("/auth/profile", {
+      method: "PATCH",
+      body: JSON.stringify(input),
+    }),
   getAuthProviders: () => request<AuthProvidersResponse>("/auth/providers"),
   loginWithGoogle: (accessToken: string) =>
     request<OAuthAuthResponse>("/auth/google", {
