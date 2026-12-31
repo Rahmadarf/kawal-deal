@@ -227,26 +227,27 @@ func (r *TelegramRunner) handleCallback(ctx context.Context, cb *services.Telegr
 		return
 	}
 
-	var req models.ApprovalRequest
-	err := r.db.QueryRow(ctx,
-		`SELECT id, run_id, user_id, tool_name, title, description, payload, status
-		 FROM approval_requests WHERE id = $1`, approvalID,
-	).Scan(&req.ID, &req.RunID, &req.UserID, &req.ToolName, &req.Title, &req.Description, &req.Payload, &req.Status)
-	if err != nil {
-		_ = r.tg.AnswerCallbackQuery(ctx, cb.ID, "Permintaan tidak ditemukan.")
-		return
-	}
-	if req.Status != "pending" {
-		_ = r.tg.AnswerCallbackQuery(ctx, cb.ID, "Permintaan ini sudah diproses sebelumnya.")
-		return
-	}
-
 	switch action {
 	case "approve":
+		// Atomic lock: transition pending -> approved before executing to prevent Web+Telegram race condition
+		var req models.ApprovalRequest
+		err := r.db.QueryRow(ctx,
+			`UPDATE approval_requests
+			 SET status = 'approved'
+			 WHERE id = $1 AND status = 'pending'
+			 RETURNING id, run_id, user_id, tool_name, title, description, payload, status`,
+			approvalID,
+		).Scan(&req.ID, &req.RunID, &req.UserID, &req.ToolName, &req.Title, &req.Description, &req.Payload, &req.Status)
+		if err != nil {
+			_ = r.tg.AnswerCallbackQuery(ctx, cb.ID, "Permintaan ini sedang diproses atau sudah selesai.")
+			return
+		}
+
 		_ = r.tg.AnswerCallbackQuery(ctx, cb.ID, "Disetujui! Mengeksekusi PDF, Payment Link, Email & WA...")
 		result, execErr := r.orch.ExecuteApprovedTool(ctx, &req, nil)
 		if execErr != nil {
-			_ = r.tg.EditMessageText(ctx, chatID, msgID, fmt.Sprintf("Gagal mengeksekusi %s:\n%v", req.Title, execErr))
+			_, _ = r.db.Exec(ctx, `UPDATE approval_requests SET status = 'pending' WHERE id = $1 AND status = 'approved'`, approvalID)
+			_ = r.tg.EditMessageText(ctx, chatID, msgID, fmt.Sprintf("Gagal mengeksekusi %s. Silakan coba lagi.", req.Title))
 			return
 		}
 		resBytes, _ := json.Marshal(result)
@@ -257,12 +258,20 @@ func (r *TelegramRunner) handleCallback(ctx context.Context, cb *services.Telegr
 		_ = r.tg.EditMessageText(ctx, chatID, msgID, formatExecutionResult(req.Title, result))
 
 	case "reject":
-		_, _ = r.db.Exec(ctx,
-			`UPDATE approval_requests SET status = 'rejected', decision_note = 'Rejected via Telegram', decided_at = NOW() WHERE id = $1 AND status = 'pending'`,
+		var title string
+		err := r.db.QueryRow(ctx,
+			`UPDATE approval_requests
+			 SET status = 'rejected', decision_note = 'Rejected via Telegram', decided_at = NOW()
+			 WHERE id = $1 AND status = 'pending'
+			 RETURNING title`,
 			approvalID,
-		)
+		).Scan(&title)
+		if err != nil {
+			_ = r.tg.AnswerCallbackQuery(ctx, cb.ID, "Permintaan ini sudah diproses sebelumnya.")
+			return
+		}
 		_ = r.tg.AnswerCallbackQuery(ctx, cb.ID, "Aksi dibatalkan.")
-		_ = r.tg.EditMessageText(ctx, chatID, msgID, fmt.Sprintf("❌ DITOLAK via Telegram\n\n%s\nTidak ada email, WA, atau tagihan yang dikirim.", req.Title))
+		_ = r.tg.EditMessageText(ctx, chatID, msgID, fmt.Sprintf("❌ DITOLAK via Telegram\n\n%s\nTidak ada email, WA, atau tagihan yang dikirim.", title))
 	}
 }
 

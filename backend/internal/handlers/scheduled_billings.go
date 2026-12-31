@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"log"
 	"net/http"
 	"strings"
 	"time"
@@ -34,7 +35,8 @@ func (h *Handler) ListScheduledBillings(c echo.Context) error {
 
 	rows, err := h.DB.Query(c.Request().Context(), query, args...)
 	if err != nil {
-		return c.JSON(http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		log.Printf("[ERROR] scheduled_billings db error: %v", err)
+		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "terjadi kesalahan saat memproses jadwal tagihan"})
 	}
 	defer rows.Close()
 
@@ -155,7 +157,8 @@ func (h *Handler) CreateScheduledBilling(c echo.Context) error {
 		billingDate, dueDate, sb.AutoWAOnPaid, sb.PreApproved, sb.Notes, sb.Status, sb.CreatedAt,
 	)
 	if err != nil {
-		return c.JSON(http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		log.Printf("[ERROR] scheduled_billings db error: %v", err)
+		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "terjadi kesalahan saat memproses jadwal tagihan"})
 	}
 
 	return c.JSON(http.StatusCreated, sb)
@@ -182,7 +185,8 @@ func (h *Handler) UpdateScheduledBillingStatus(c echo.Context) error {
 		body.Status, id, h.currentUserID(c),
 	)
 	if err != nil {
-		return c.JSON(http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		log.Printf("[ERROR] scheduled_billings db error: %v", err)
+		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "terjadi kesalahan saat memproses jadwal tagihan"})
 	}
 	if tag.RowsAffected() == 0 {
 		return c.JSON(http.StatusNotFound, map[string]string{"error": "jadwal tagihan tidak ditemukan atau sudah terkirim"})
@@ -202,7 +206,8 @@ func (h *Handler) DeleteScheduledBilling(c echo.Context) error {
 		id, h.currentUserID(c),
 	)
 	if err != nil {
-		return c.JSON(http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		log.Printf("[ERROR] scheduled_billings db error: %v", err)
+		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "terjadi kesalahan saat memproses jadwal tagihan"})
 	}
 	if tag.RowsAffected() == 0 {
 		return c.JSON(http.StatusNotFound, map[string]string{"error": "jadwal tagihan tidak ditemukan"})

@@ -1,7 +1,9 @@
 package config
 
 import (
+	"log"
 	"os"
+	"strings"
 
 	"github.com/joho/godotenv"
 )
@@ -35,7 +37,7 @@ func Load() *Config {
 	// Load .env if present (ignored in production where env vars are injected)
 	_ = godotenv.Load()
 
-	return &Config{
+	cfg := &Config{
 		Port:                  getEnv("PORT", "8080"),
 		AppEnv:                getEnv("APP_ENV", "development"),
 		FrontendURL:           getEnv("FRONTEND_URL", "http://localhost:5173"),
@@ -59,6 +61,15 @@ func Load() *Config {
 		GitHubClientID:        os.Getenv("GITHUB_CLIENT_ID"),
 		GitHubClientSecret:    os.Getenv("GITHUB_CLIENT_SECRET"),
 	}
+
+	if strings.EqualFold(cfg.AppEnv, "production") {
+		secret := strings.TrimSpace(cfg.JWTSecret)
+		if secret == "" || secret == "kawaldeal-dev-secret" || secret == "change-this-to-a-random-32-char-secret" {
+			log.Fatal("[FATAL] JWT_SECRET wajib diisi dengan secret acak yang aman saat APP_ENV=production")
+		}
+	}
+
+	return cfg
 }
 
 func getEnv(key, fallback string) string {

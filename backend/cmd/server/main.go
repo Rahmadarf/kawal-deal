@@ -5,10 +5,12 @@ import (
 	"log"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/labstack/echo/v4"
 	"github.com/labstack/echo/v4/middleware"
+	"golang.org/x/time/rate"
 
 	"kawaldeal-backend/internal/agent"
 	"kawaldeal-backend/internal/bot"
@@ -72,16 +74,42 @@ func main() {
 		AllowHeaders: []string{echo.HeaderOrigin, echo.HeaderContentType, echo.HeaderAccept, echo.HeaderAuthorization},
 	}))
 
+	// Rate limiters to prevent auth brute-force and OpenAI agent quota abuse
+	authRateLimiter := middleware.RateLimiterWithConfig(middleware.RateLimiterConfig{
+		Store: middleware.NewRateLimiterMemoryStoreWithConfig(middleware.RateLimiterMemoryStoreConfig{
+			Rate:      rate.Limit(15.0 / 60.0), // 15 req/min per IP
+			Burst:     20,
+			ExpiresIn: 3 * time.Minute,
+		}),
+		DenyHandler: func(c echo.Context, _ string, _ error) error {
+			return c.JSON(http.StatusTooManyRequests, map[string]string{
+				"error": "terlalu banyak percobaan autentikasi, silakan tunggu sebentar lalu coba lagi",
+			})
+		},
+	})
+	agentRateLimiter := middleware.RateLimiterWithConfig(middleware.RateLimiterConfig{
+		Store: middleware.NewRateLimiterMemoryStoreWithConfig(middleware.RateLimiterMemoryStoreConfig{
+			Rate:      rate.Limit(12.0 / 60.0), // 12 agent runs/min per IP
+			Burst:     6,
+			ExpiresIn: 3 * time.Minute,
+		}),
+		DenyHandler: func(c echo.Context, _ string, _ error) error {
+			return c.JSON(http.StatusTooManyRequests, map[string]string{
+				"error": "batas permintaan AI Agent tercapai sementara, silakan tunggu beberapa detik",
+			})
+		},
+	})
+
 	api := e.Group("/api")
 	// Public routes (Health, Auth, Midtrans Webhook)
 	api.GET("/health", h.Health)
 	api.GET("/auth/providers", h.AuthProviders)
-	api.POST("/auth/register", h.Register)
-	api.POST("/auth/login", h.Login)
-	api.POST("/auth/google", h.GoogleAuth)
-	api.POST("/auth/github", h.GitHubAuth)
+	api.POST("/auth/register", h.Register, authRateLimiter)
+	api.POST("/auth/login", h.Login, authRateLimiter)
+	api.POST("/auth/google", h.GoogleAuth, authRateLimiter)
+	api.POST("/auth/github", h.GitHubAuth, authRateLimiter)
 	api.GET("/auth/me", h.AuthMe)
-	api.POST("/auth/demo-login", h.DemoLogin)
+	api.POST("/auth/demo-login", h.DemoLogin, authRateLimiter)
 	api.POST("/webhooks/midtrans", h.MidtransWebhook)
 
 	// Protected routes (require valid JWT Bearer token or ?token= for SSE)
@@ -107,7 +135,7 @@ func main() {
 	authed.DELETE("/scheduled-billings/:id", h.DeleteScheduledBilling)
 
 	// AI Agent & Live Trace (SSE)
-	authed.POST("/agent/runs", h.StartAgentRun)
+	authed.POST("/agent/runs", h.StartAgentRun, agentRateLimiter)
 	authed.GET("/agent/runs/:id", h.GetAgentRun)
 	authed.GET("/agent/runs/:id/stream", h.StreamAgentRun)
 
