@@ -3,6 +3,7 @@ package handlers
 import (
 	"encoding/json"
 	"fmt"
+	"log"
 	"net/http"
 
 	"github.com/labstack/echo/v4"
@@ -29,7 +30,8 @@ func (h *Handler) StartAgentRun(c echo.Context) error {
 
 	run, err := h.Orchestrator.StartRun(c.Request().Context(), h.currentUserID(c), req.TriggerType, req.Prompt)
 	if err != nil {
-		return c.JSON(http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		log.Printf("[ERROR] StartAgentRun failed: %v", err)
+		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "gagal memulai sesi AI Agent, silakan coba lagi"})
 	}
 
 	return c.JSON(http.StatusAccepted, run)

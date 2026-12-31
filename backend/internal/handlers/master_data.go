@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"log"
 	"net/http"
 	"strings"
 	"time"
@@ -27,7 +28,8 @@ func (h *Handler) ListRateCards(c echo.Context) error {
 		userID,
 	)
 	if err != nil {
-		return c.JSON(http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		log.Printf("[ERROR] master_data db error: %v", err)
+		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "terjadi kesalahan pada server saat memproses data"})
 	}
 	defer rows.Close()
 
@@ -89,7 +91,8 @@ func (h *Handler) CreateRateCard(c echo.Context) error {
 		rc.ID, rc.UserID, rc.ServiceName, rc.Unit, rc.RateIDR, rc.Description, rc.CreatedAt,
 	)
 	if err != nil {
-		return c.JSON(http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		log.Printf("[ERROR] master_data db error: %v", err)
+		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "terjadi kesalahan pada server saat memproses data"})
 	}
 
 	return c.JSON(http.StatusCreated, rc)
@@ -106,7 +109,8 @@ func (h *Handler) DeleteRateCard(c echo.Context) error {
 		id, h.currentUserID(c),
 	)
 	if err != nil {
-		return c.JSON(http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		log.Printf("[ERROR] master_data db error: %v", err)
+		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "terjadi kesalahan pada server saat memproses data"})
 	}
 	if tag.RowsAffected() == 0 {
 		return c.JSON(http.StatusNotFound, map[string]string{"error": "rate card not found"})
@@ -142,7 +146,8 @@ func (h *Handler) ListProjects(c echo.Context) error {
 		userID,
 	)
 	if err != nil {
-		return c.JSON(http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		log.Printf("[ERROR] master_data db error: %v", err)
+		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "terjadi kesalahan pada server saat memproses data"})
 	}
 
 	list := []projectWithDetails{}
@@ -244,7 +249,8 @@ func (h *Handler) DeleteProject(c echo.Context) error {
 		id, h.currentUserID(c),
 	)
 	if err != nil {
-		return c.JSON(http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		log.Printf("[ERROR] master_data db error: %v", err)
+		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "terjadi kesalahan pada server saat memproses data"})
 	}
 	if tag.RowsAffected() == 0 {
 		return c.JSON(http.StatusNotFound, map[string]string{"error": "proyek tidak ditemukan"})
@@ -268,7 +274,8 @@ func (h *Handler) ListClients(c echo.Context) error {
 		h.currentUserID(c),
 	)
 	if err != nil {
-		return c.JSON(http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		log.Printf("[ERROR] master_data db error: %v", err)
+		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "terjadi kesalahan pada server saat memproses data"})
 	}
 	defer rows.Close()
 
@@ -294,7 +301,8 @@ func (h *Handler) DeleteClient(c echo.Context) error {
 		id, h.currentUserID(c),
 	)
 	if err != nil {
-		return c.JSON(http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		log.Printf("[ERROR] master_data db error: %v", err)
+		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "terjadi kesalahan pada server saat memproses data"})
 	}
 	if tag.RowsAffected() == 0 {
 		return c.JSON(http.StatusNotFound, map[string]string{"error": "klien tidak ditemukan"})
@@ -330,7 +338,8 @@ func (h *Handler) ListInvoices(c echo.Context) error {
 
 	rows, err := h.DB.Query(ctx, query, args...)
 	if err != nil {
-		return c.JSON(http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		log.Printf("[ERROR] master_data db error: %v", err)
+		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "terjadi kesalahan pada server saat memproses data"})
 	}
 	defer rows.Close()
 
@@ -374,7 +383,8 @@ func (h *Handler) ListNotifications(c echo.Context) error {
 
 	rows, err := h.DB.Query(ctx, query, args...)
 	if err != nil {
-		return c.JSON(http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		log.Printf("[ERROR] master_data db error: %v", err)
+		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "terjadi kesalahan pada server saat memproses data"})
 	}
 	defer rows.Close()
 

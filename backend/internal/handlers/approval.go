@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"encoding/json"
+	"log"
 	"net/http"
 
 	"github.com/labstack/echo/v4"
@@ -27,7 +28,8 @@ func (h *Handler) ListApprovals(c echo.Context) error {
 		h.currentUserID(c), status,
 	)
 	if err != nil {
-		return c.JSON(http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		log.Printf("[ERROR] ListApprovals query failed: %v", err)
+		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "gagal memuat daftar persetujuan"})
 	}
 	defer rows.Close()
 
@@ -59,20 +61,32 @@ func (h *Handler) ApproveRequest(c echo.Context) error {
 	ctx := c.Request().Context()
 	userID := h.currentUserID(c)
 	var req models.ApprovalRequest
+
+	// Atomic lock: transition pending -> approved in a single statement to prevent TOCTOU double-execution
 	err := h.DB.QueryRow(ctx,
-		`SELECT id, run_id, user_id, tool_name, title, description, payload, status
-		 FROM approval_requests WHERE id = $1 AND user_id = $2`, id, userID,
+		`UPDATE approval_requests
+		 SET status = 'approved'
+		 WHERE id = $1 AND user_id = $2 AND status = 'pending'
+		 RETURNING id, run_id, user_id, tool_name, title, description, payload, status`,
+		id, userID,
 	).Scan(&req.ID, &req.RunID, &req.UserID, &req.ToolName, &req.Title, &req.Description, &req.Payload, &req.Status)
 	if err != nil {
-		return c.JSON(http.StatusNotFound, map[string]string{"error": "approval request not found"})
-	}
-	if req.Status != "pending" {
-		return c.JSON(http.StatusConflict, map[string]string{"error": "approval request already processed"})
+		var existingStatus string
+		if checkErr := h.DB.QueryRow(ctx,
+			`SELECT status FROM approval_requests WHERE id = $1 AND user_id = $2`,
+			id, userID,
+		).Scan(&existingStatus); checkErr == nil && existingStatus != "" {
+			return c.JSON(http.StatusConflict, map[string]string{"error": "permintaan persetujuan sedang diproses atau sudah selesai"})
+		}
+		return c.JSON(http.StatusNotFound, map[string]string{"error": "permintaan persetujuan tidak ditemukan"})
 	}
 
 	result, execErr := h.Orchestrator.ExecuteApprovedTool(ctx, &req, body.EditedPayload)
 	if execErr != nil {
-		return c.JSON(http.StatusInternalServerError, map[string]string{"error": execErr.Error()})
+		// Roll back lock to pending so user can retry if external provider failed transiently
+		_, _ = h.DB.Exec(ctx, `UPDATE approval_requests SET status = 'pending' WHERE id = $1 AND status = 'approved'`, id)
+		log.Printf("[ERROR] ExecuteApprovedTool failed for approval %s (%s): %v", id, req.ToolName, execErr)
+		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "gagal mengeksekusi aksi persetujuan, silakan coba lagi"})
 	}
 
 	resBytes, _ := json.Marshal(result)
@@ -107,7 +121,8 @@ func (h *Handler) RejectRequest(c echo.Context) error {
 		body.DecisionNote, id, h.currentUserID(c),
 	)
 	if err != nil {
-		return c.JSON(http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		log.Printf("[ERROR] ListApprovals query failed: %v", err)
+		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "gagal memuat daftar persetujuan"})
 	}
 
 	return c.JSON(http.StatusOK, map[string]string{"status": "rejected"})

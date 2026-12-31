@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"net/url"
 	"strings"
@@ -209,7 +210,8 @@ func (h *Handler) Register(c echo.Context) error {
 		userID, req.Name, req.Email, req.BusinessName, string(hashBytes),
 	)
 	if err != nil {
-		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "gagal membuat akun: " + err.Error()})
+		log.Printf("[ERROR] Register insert user failed: %v", err)
+		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "gagal membuat akun, silakan coba lagi"})
 	}
 	h.seedStarterRateCards(ctx, userID)
 
@@ -629,7 +631,8 @@ func (h *Handler) completeOAuthLogin(c echo.Context, provider, rawEmail, rawName
 			u.ID, u.Name, u.Email, u.BusinessName, provider, u.AvatarURL,
 		)
 		if insErr != nil {
-			return c.JSON(http.StatusInternalServerError, map[string]string{"error": "gagal menyimpan akun OAuth: " + insErr.Error()})
+			log.Printf("[ERROR] OAuth insert user failed (%s): %v", provider, insErr)
+			return c.JSON(http.StatusInternalServerError, map[string]string{"error": "gagal menyimpan akun OAuth, silakan coba lagi"})
 		}
 		h.seedStarterRateCards(ctx, u.ID)
 	} else if avatarURL != "" && u.AvatarURL == "" {

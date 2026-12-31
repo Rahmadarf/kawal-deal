@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"fmt"
+	"log"
 	"net/http"
 	"strings"
 	"time"
@@ -113,7 +114,8 @@ func (h *Handler) CreateTelegramPairCode(c echo.Context) error {
 		code, userID, expiresAt,
 	)
 	if err != nil {
-		return c.JSON(http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		log.Printf("[ERROR] telegram integration db error: %v", err)
+		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "terjadi kesalahan saat memproses integrasi Telegram"})
 	}
 
 	return c.JSON(http.StatusCreated, map[string]any{
@@ -138,7 +140,8 @@ func (h *Handler) SendTelegramTestMessage(c echo.Context) error {
 
 	err := h.Telegram.SendMessage(ctx, chatID, "✅ Tes koneksi berhasil! Bot KawalDeal sudah terhubung dan siap mengirim Approval Gate serta notifikasi pembayaran lunas ke akun Telegram Anda.")
 	if err != nil {
-		return c.JSON(http.StatusBadGateway, map[string]string{"error": err.Error()})
+		log.Printf("[ERROR] SendTelegramTestMessage failed: %v", err)
+		return c.JSON(http.StatusBadGateway, map[string]string{"error": "gagal mengirim pesan tes ke Telegram, pastikan bot belum diblokir"})
 	}
 
 	return c.JSON(http.StatusOK, map[string]any{
@@ -155,7 +158,8 @@ func (h *Handler) DisconnectTelegram(c echo.Context) error {
 	ctx := c.Request().Context()
 	_, err := h.DB.Exec(ctx, `DELETE FROM telegram_connections WHERE user_id = $1`, h.currentUserID(c))
 	if err != nil {
-		return c.JSON(http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		log.Printf("[ERROR] telegram integration db error: %v", err)
+		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "terjadi kesalahan saat memproses integrasi Telegram"})
 	}
 	return c.JSON(http.StatusOK, map[string]string{"status": "disconnected"})
 }
