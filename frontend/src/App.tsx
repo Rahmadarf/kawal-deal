@@ -639,6 +639,20 @@ function RootRouter() {
 }
 
 export default function App() {
+  const [isMobileViewport, setIsMobileViewport] = useState(() =>
+    typeof window !== "undefined"
+      ? window.matchMedia("(max-width: 767px)").matches
+      : false
+  );
+
+  useEffect(() => {
+    const mq = window.matchMedia("(max-width: 767px)");
+    const update = (e: MediaQueryListEvent) => setIsMobileViewport(e.matches);
+    setIsMobileViewport(mq.matches);
+    mq.addEventListener("change", update);
+    return () => mq.removeEventListener("change", update);
+  }, []);
+
   return (
     <MotionConfig reducedMotion="user">
       <QueryClientProvider client={queryClient}>
@@ -646,7 +660,8 @@ export default function App() {
           <RootRouter />
         </ErrorBoundary>
         <Toaster
-          position="bottom-right"
+          position={isMobileViewport ? "top-center" : "bottom-right"}
+          offset={isMobileViewport ? 64 : 16}
           richColors
           closeButton
           toastOptions={{
