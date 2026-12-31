@@ -6,12 +6,14 @@ import {
   Check,
   Mail,
   Phone,
+  Rocket,
   SlidersHorizontal,
   User,
   X,
 } from "lucide-react";
 import { toast } from "sonner";
 import { api, getAuthToken, setAuthToken } from "@/lib/api";
+import { isQuickStartDismissed } from "@/components/command-center/QuickStartChecklistCard";
 import type { AuthUser } from "@/components/auth/AuthModal";
 import type { OnboardingProfile } from "@/pages/OnboardingPage";
 import { Button } from "@/components/ui/primitives";
@@ -68,6 +70,7 @@ interface ProfileAccountModalProps {
   onSaveProfile: (updated: ProfileOverride) => void;
   onEditOnboarding: () => void;
   onOpenGuide: () => void;
+  onShowQuickStart?: () => void;
 }
 
 export function ProfileAccountModal({
@@ -78,6 +81,7 @@ export function ProfileAccountModal({
   onSaveProfile,
   onEditOnboarding,
   onOpenGuide,
+  onShowQuickStart,
 }: ProfileAccountModalProps) {
   const [name, setName] = useState(user.name);
   const [businessName, setBusinessName] = useState(user.businessName);
@@ -346,6 +350,19 @@ export function ProfileAccountModal({
                     <BookOpen className="h-3.5 w-3.5" />
                     Putar Ulang Tur Panduan
                   </button>
+                  {onShowQuickStart && isQuickStartDismissed(user.email) && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onClose();
+                        onShowQuickStart();
+                      }}
+                      className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#BFDBFE] bg-[#EFF6FF] px-2.5 py-1.5 text-xs font-medium text-[#1D4ED8] transition-colors hover:bg-[#DBEAFE]"
+                    >
+                      <Rocket className="h-3.5 w-3.5" />
+                      Tampilkan Mulai Cepat
+                    </button>
+                  )}
                 </div>
               </div>
 

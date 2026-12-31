@@ -11,18 +11,28 @@ import {
 import { cn } from "@/lib/utils";
 
 const DISMISSED_STORAGE_PREFIX = "kawaldeal_quickstart_dismissed_v1:";
+const QUICKSTART_RESET_EVENT = "kawaldeal:quickstart-reset";
 
 function getDismissedKey(email?: string): string {
   const normalized = (email || "guest").trim().toLowerCase();
   return `${DISMISSED_STORAGE_PREFIX}${normalized}`;
 }
 
-function readDismissed(email?: string): boolean {
+export function isQuickStartDismissed(email?: string): boolean {
   try {
     return localStorage.getItem(getDismissedKey(email)) === "1";
   } catch {
     return false;
   }
+}
+
+export function resetQuickStartDismissed(email?: string): void {
+  try {
+    localStorage.removeItem(getDismissedKey(email));
+  } catch {
+    // ignore storage errors
+  }
+  window.dispatchEvent(new Event(QUICKSTART_RESET_EVENT));
 }
 
 function writeDismissed(email: string | undefined, dismissed: boolean): void {
@@ -55,11 +65,23 @@ export function QuickStartChecklistCard({
   userEmail,
   steps,
 }: QuickStartChecklistCardProps) {
-  const [dismissed, setDismissed] = useState(() => readDismissed(userEmail));
+  const [dismissed, setDismissed] = useState(() =>
+    isQuickStartDismissed(userEmail)
+  );
   const [collapsed, setCollapsed] = useState(false);
 
   useEffect(() => {
-    setDismissed(readDismissed(userEmail));
+    setDismissed(isQuickStartDismissed(userEmail));
+  }, [userEmail]);
+
+  useEffect(() => {
+    const handleReset = () => {
+      setDismissed(isQuickStartDismissed(userEmail));
+      setCollapsed(false);
+    };
+    window.addEventListener(QUICKSTART_RESET_EVENT, handleReset);
+    return () =>
+      window.removeEventListener(QUICKSTART_RESET_EVENT, handleReset);
   }, [userEmail]);
 
   const completedCount = steps.filter((s) => s.completed).length;

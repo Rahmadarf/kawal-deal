@@ -51,6 +51,7 @@ import {
   hasSeenFeatureTour,
 } from "@/components/onboarding/FeatureTourModal";
 import { AGENT_PRESETS } from "@/components/command-center/AgentCommandBox";
+import { resetQuickStartDismissed } from "@/components/command-center/QuickStartChecklistCard";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -221,6 +222,12 @@ function KawalDealWorkspace({
         onOpenGuide={() => {
           setActivePage("command-center");
           window.setTimeout(() => setTourOpen(true), 80);
+        }}
+        onShowQuickStart={() => {
+          resetQuickStartDismissed(user.email);
+          setActivePage("command-center");
+          window.scrollTo({ top: 0, behavior: "smooth" });
+          toast.success("Panduan Mulai Cepat ditampilkan kembali");
         }}
       />
 
